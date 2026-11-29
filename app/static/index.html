@@ -175,23 +175,26 @@ const SEV_COLOR={Critical:"var(--crit)",High:"var(--high)",Medium:"var(--med)",L
 const SEVS=["Critical","High","Medium","Low","Informational"];
 const STATS=["Open","In Progress","Resolved","Accepted Risk"];
 
+let useCookie=false;
 async function api(path,opt={}){
-  opt.headers={...(opt.headers||{}),Authorization:"Bearer "+token};
+  if(!useCookie&&token)opt.headers={...(opt.headers||{}),Authorization:"Bearer "+token};
   const r=await fetch(path,opt);
   const b=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(b.detail||("HTTP "+r.status));
   return b;
 }
 
-let devTokens=null;
-async function loadDevTokens(){
-  try{devTokens=await(await fetch("/api/dev/tokens")).json()}catch(e){devTokens=null}
+let devMode=false;
+async function checkDevMode(){
+  try{const d=await(await fetch("/api/dev/mode")).json();devMode=d.dev_mode}catch(e){devMode=false}
+  $("sw-analyst").style.display=devMode?"inline-block":"none";
+  $("sw-manager").style.display=devMode?"inline-block":"none";
 }
-loadDevTokens();
+checkDevMode();
 
 async function signIn(t){
   token=t||$("tok").value.trim();
-  $("tok").value=token;
+  $("tok").value=token;useCookie=false;
   try{
     const me=await api("/api/me");
     role=me.role;session=null;
@@ -202,11 +205,21 @@ async function signIn(t){
     loadReportsAndFindings();
   }catch(e){$("sierr").textContent="Sign-in failed: "+e.message}
 }
+async function devSwitch(r){
+  try{
+    const me=await(await fetch("/api/dev/switch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({role:r})})).json();
+    if(me.role){token="";useCookie=true;role=me.role;session=null;
+      $("who").textContent=me.user+" ("+me.role+")";$("signin").hidden=true;
+      $("workspace").classList.add("on");$("sw-logout").style.display="inline-block";
+      loadReportsAndFindings();}
+  }catch(e){$("sierr").textContent="Switch failed: "+e.message}
+}
 $("go").onclick=()=>signIn();
-$("sw-analyst").onclick=()=>{if(devTokens)signIn(devTokens.analyst)};
-$("sw-manager").onclick=()=>{if(devTokens)signIn(devTokens.manager)};
-$("sw-logout").onclick=()=>{
-  token="";role="";session=null;
+$("sw-analyst").onclick=()=>devSwitch("analyst");
+$("sw-manager").onclick=()=>devSwitch("manager");
+$("sw-logout").onclick=async()=>{
+  if(useCookie)await fetch("/api/dev/logout",{method:"POST"}).catch(()=>{});
+  token="";role="";session=null;useCookie=false;
   $("who").textContent="Not signed in";
   $("signin").hidden=false;
   $("workspace").classList.remove("on");

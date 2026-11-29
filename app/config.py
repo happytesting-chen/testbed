@@ -48,6 +48,7 @@ class Settings:
     bedrock_coordinator_model: str
     bedrock_reader_model: str
     bedrock_fm_model: str
+    dev_mode: bool
 
 
 def load_settings() -> Settings:
@@ -75,4 +76,5 @@ def load_settings() -> Settings:
         bedrock_coordinator_model=os.getenv("BEDROCK_COORDINATOR_MODEL_ID", ""),
         bedrock_reader_model=os.getenv("BEDROCK_DOCUMENT_READER_MODEL_ID", ""),
         bedrock_fm_model=os.getenv("BEDROCK_FINDINGS_MANAGER_MODEL_ID", ""),
+        dev_mode=os.getenv("DEV_MODE", "false").lower() in ("true", "1", "yes"),
     )

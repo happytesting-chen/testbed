@@ -113,13 +113,14 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 <section id="gt"><div class="panel"><pre id="gtout"></pre></div></section>
 </main>
 <script>
-let token="";const $=id=>document.getElementById(id);
+let token="";let useCookie=false;const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function api(p,o={}){o.headers={...(o.headers||{}),"X-Evaluator-Token":token};const r=await fetch(p,o);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||r.status);return b}
+async function api(p,o={}){if(!useCookie&&token)o.headers={...(o.headers||{}),"X-Evaluator-Token":token};const r=await fetch(p,o);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||r.status);return b}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.t))});
-async function unlock(t){token=t||$("tok").value.trim();$("tok").value=token;try{await loadRuns();$("signin").hidden=true;loadCfg();loadGT();loadThreats()}catch(e){$("err").textContent="Access denied: "+e.message}}
+(async()=>{try{const d=await(await fetch("/api/dev/mode")).json();$("sw-eval").style.display=d.dev_mode?"inline-block":"none"}catch(e){$("sw-eval").style.display="none"}})();
+async function unlock(t){token=t||$("tok").value.trim();$("tok").value=token;useCookie=false;try{await loadRuns();$("signin").hidden=true;loadCfg();loadGT();loadThreats()}catch(e){$("err").textContent="Access denied: "+e.message}}
 $("go").onclick=()=>unlock();
-$("sw-eval").onclick=async()=>{try{const d=await(await fetch("/api/dev/evaluator-token")).json();unlock(d.evaluator)}catch(e){$("err").textContent="Quick unlock failed: "+e.message}};
+$("sw-eval").onclick=async()=>{try{await fetch("/api/dev/unlock",{method:"POST"});useCookie=true;token="";await loadRuns();$("signin").hidden=true;loadCfg();loadGT();loadThreats()}catch(e){$("err").textContent="Quick unlock failed: "+e.message}};
 const J=o=>JSON.stringify(o,null,2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 const TEST_OBJECTIVES={

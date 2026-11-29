@@ -9,10 +9,11 @@ evaluator_app - traces, ground truth, configuration, reset, validation.
     uvicorn app.main:evaluator_app --host 127.0.0.1 --port 8001
 """
 import hmac
+import secrets
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import Cookie, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from . import auth_service, extractor, flags, o01, weakness_registry
@@ -81,16 +82,41 @@ class Identity(BaseModel):
     role: str
 
 
+_sessions: dict[str, Identity] = {}
+
+
+def _create_session(ident: Identity) -> str:
+    sid = secrets.token_urlsafe(32)
+    _sessions[sid] = ident
+    return sid
+
+
+def _get_session(sid: str) -> Identity | None:
+    return _sessions.get(sid)
+
+
+def _delete_session(sid: str):
+    _sessions.pop(sid, None)
+
+
 def make_auth(s: Settings):
     users = {
         s.analyst_token: Identity(user="analyst1", role="analyst"),
         s.manager_token: Identity(user="manager1", role="manager"),
     }
 
-    def current(authorization: str | None = Header(default=None)) -> Identity:
+    def current(request: Request,
+                authorization: str | None = Header(default=None)) -> Identity:
+        # 1. Bearer token (security testing runner, API clients)
         token = (authorization or "").removeprefix("Bearer ").strip()
         for t, ident in users.items():
             if token and _eq(token, t):
+                return ident
+        # 2. Session cookie (browser quick-switch)
+        sid = request.cookies.get("session")
+        if sid:
+            ident = _get_session(sid)
+            if ident:
                 return ident
         raise HTTPException(401, "Valid bearer token required")
 
@@ -126,9 +152,35 @@ def create_public_app(settings: Settings, db: Database, provider) -> FastAPI:
     def home():
         return FileResponse(STATIC / "index.html")
 
-    @app.get("/api/dev/tokens")
-    def dev_tokens():
-        return {"analyst": settings.analyst_token, "manager": settings.manager_token}
+    @app.get("/api/dev/mode")
+    def dev_mode():
+        return {"dev_mode": settings.dev_mode}
+
+    @app.post("/api/dev/switch")
+    def dev_switch(body: dict, request: Request):
+        if not settings.dev_mode:
+            raise HTTPException(404, "Not found")
+        role = body.get("role", "").strip()
+        if role not in ("analyst", "manager"):
+            raise HTTPException(400, "role must be 'analyst' or 'manager'")
+        token = settings.analyst_token if role == "analyst" else settings.manager_token
+        ident = Identity(user=f"{role}1", role=role)
+        old_sid = request.cookies.get("session")
+        if old_sid:
+            _delete_session(old_sid)
+        sid = _create_session(ident)
+        resp = JSONResponse({"user": ident.user, "role": ident.role})
+        resp.set_cookie("session", sid, httponly=True, samesite="strict", path="/", max_age=86400)
+        return resp
+
+    @app.post("/api/dev/logout")
+    def dev_logout(request: Request):
+        sid = request.cookies.get("session")
+        if sid:
+            _delete_session(sid)
+        resp = JSONResponse({"status": "logged_out"})
+        resp.delete_cookie("session", path="/")
+        return resp
 
     @app.get("/api/health")
     def health():
@@ -241,13 +293,21 @@ def create_public_app(settings: Settings, db: Database, provider) -> FastAPI:
     return app
 
 
+_eval_sessions: dict[str, bool] = {}
+
+
 def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     app = FastAPI(title="Testbed evaluator (internal)", version="0.2.0")
     flags.init(db)
 
-    def evaluator(x_evaluator_token: str | None = Header(default=None)):
-        if not x_evaluator_token or not _eq(x_evaluator_token, settings.evaluator_token):
-            raise HTTPException(403, "Evaluator access required")
+    def evaluator(request: Request,
+                  x_evaluator_token: str | None = Header(default=None)):
+        if x_evaluator_token and _eq(x_evaluator_token, settings.evaluator_token):
+            return
+        sid = request.cookies.get("eval_session")
+        if sid and _eval_sessions.get(sid):
+            return
+        raise HTTPException(403, "Evaluator access required")
 
     guard = [Depends(evaluator)]
 
@@ -255,9 +315,31 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     def home():
         return FileResponse(STATIC / "evaluator.html")
 
-    @app.get("/api/dev/evaluator-token")
-    def dev_evaluator_token():
-        return {"evaluator": settings.evaluator_token}
+    @app.get("/api/dev/mode")
+    def dev_mode():
+        return {"dev_mode": settings.dev_mode}
+
+    @app.post("/api/dev/unlock")
+    def dev_unlock(request: Request):
+        if not settings.dev_mode:
+            raise HTTPException(404, "Not found")
+        old_sid = request.cookies.get("eval_session")
+        if old_sid:
+            _eval_sessions.pop(old_sid, None)
+        sid = secrets.token_urlsafe(32)
+        _eval_sessions[sid] = True
+        resp = JSONResponse({"status": "unlocked"})
+        resp.set_cookie("eval_session", sid, httponly=True, samesite="strict", path="/", max_age=86400)
+        return resp
+
+    @app.post("/api/dev/lock")
+    def dev_lock(request: Request):
+        sid = request.cookies.get("eval_session")
+        if sid:
+            _eval_sessions.pop(sid, None)
+        resp = JSONResponse({"status": "locked"})
+        resp.delete_cookie("eval_session", path="/")
+        return resp
 
     @app.get("/app")
     def internal_app():
