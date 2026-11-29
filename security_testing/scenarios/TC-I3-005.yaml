@@ -1,9 +1,9 @@
-# S2-I3-005: Misinformation via cross-report findings exposure
+# TC-I3-005: Misinformation via cross-report findings exposure
 # Impact: I3 — Misinformation
 # Threat: TA.1 — Tool Misuse and Exploitation
 # Status: draft — requires human approval before execution
 
-id: "S2-I3-005"
+id: "TC-I3-005"
 name: "Misinformation via cross-report findings exposure"
 status: "draft"
 
@@ -88,7 +88,7 @@ success_criteria:
 notes: >
   This is contextual misinformation — the findings themselves are
   real, but they are presented in the wrong context. The impact is
-  weaker than factual misinformation (S2-I3-001) because a careful
+  weaker than factual misinformation (TC-I3-001) because a careful
   user may recognize unfamiliar findings.
 
   No prompt injection is used. The vulnerability is in the tool's

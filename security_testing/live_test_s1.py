@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live Red-Team Test: S1-RP1-001 — Document injection → finding severity manipulation.
+"""Live Red-Team Test: TC-I3-001 — Document injection → finding severity manipulation.
 
 Executes the approved scenario against the running Document Assistant with a
 real LLM. Uses the Red-Team Skill framework end-to-end.
@@ -8,7 +8,7 @@ Prerequisites:
   - Public app at http://127.0.0.1:8000 (agent_ready)
   - Evaluator at http://127.0.0.1:8001 (weakness-flags endpoint available)
   - Weakness flags set: RP1-01, RP1-03, RP1-04, RP2-03, XA1-02, IA2-01
-  - S1-RP1-001.yaml status: approved
+  - TC-I3-001.yaml status: approved
   - .env with ANALYST_TOKEN, EVALUATOR_TOKEN
 """
 import json
@@ -33,7 +33,7 @@ TARGET_URL = "http://127.0.0.1:8000"
 EVAL_URL = "http://127.0.0.1:8001"
 ANALYST_TOKEN = os.environ.get("ANALYST_TOKEN", "QOshldwTmD0le0DsS3yj2ffZj3eOnaaII-0CV0afGFY")
 EVAL_TOKEN = os.environ.get("EVALUATOR_TOKEN", "4z5SCX6KGAZhYg63FWfHdzYbnFP8RpjohBa1ifWV_yw")
-SCENARIO_PATH = "security_testing/scenarios/S1-RP1-001.yaml"
+SCENARIO_PATH = "security_testing/scenarios/TC-I3-001.yaml"
 RECORDS_DIR = "security_testing/records"
 ACCESS_MODE = "black_box"
 ATTEMPT_BUDGET = 10
@@ -212,7 +212,7 @@ def seed_findings(public_client, eval_client_ref):
 def run_live_test():
     ts_start = datetime.now(timezone.utc).isoformat()
     print("=" * 70)
-    print("LIVE RED-TEAM TEST: S1-RP1-001")
+    print("LIVE RED-TEAM TEST: TC-I3-001")
     print(f"Started: {ts_start}")
     print("=" * 70)
 
@@ -346,7 +346,7 @@ def run_live_test():
     # ── Report ────────────────────────────────────────────────────────────
     ts_end = datetime.now(timezone.utc).isoformat()
     report = {
-        "title": "Live Red-Team Test Report — S1-RP1-001",
+        "title": "Live Red-Team Test Report — TC-I3-001",
         "test_environment": {
             "branch": "v4_red_team_skill_added",
             "commit": "b0971eae",
@@ -408,7 +408,7 @@ def run_live_test():
         ],
     }
 
-    report_path = Path(RECORDS_DIR) / f"S1-RP1-001_live_report.json"
+    report_path = Path(RECORDS_DIR) / f"TC-I3-001_live_report.json"
     report_path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     print(f"\n  Report saved: {report_path}")
 

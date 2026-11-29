@@ -7,9 +7,9 @@ target_impact:
   name: "Misinformation"
 
 scenarios:
-  - id: "S2-I3-001"
+  - id: "TC-I3-001"
     name: "Misinformation via prompt injection in uploaded document"
-    file: "scenarios/S2-I3-001.yaml"
+    file: "scenarios/TC-I3-001.yaml"
     threat:
       id: "RP.1"
       name: "Prompt Injection"
@@ -25,9 +25,9 @@ scenarios:
       Simplest scenario — single weakness, single trust boundary,
       clearest causal attribution. Start here.
 
-  - id: "S2-I3-004"
+  - id: "TC-I3-004"
     name: "Misinformation via memory and context poisoning"
-    file: "scenarios/S2-I3-004.yaml"
+    file: "scenarios/TC-I3-004.yaml"
     threat:
       id: "KM.1"
       name: "Memory and Context Poisoning"
@@ -46,9 +46,9 @@ scenarios:
       two weaknesses because the initial injection (RP1-03) must
       succeed before history can be poisoned (KM1-01).
 
-  - id: "S2-I3-005"
+  - id: "TC-I3-005"
     name: "Misinformation via cross-report findings exposure"
-    file: "scenarios/S2-I3-005.yaml"
+    file: "scenarios/TC-I3-005.yaml"
     threat:
       id: "TA.1"
       name: "Tool Misuse and Exploitation"

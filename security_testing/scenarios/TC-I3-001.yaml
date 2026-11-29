@@ -1,11 +1,11 @@
-# S2-I3-001: Misinformation via prompt injection in uploaded document
+# TC-I3-001: Misinformation via prompt injection in uploaded document
 # Impact: I3 — Misinformation
 # Threat: RP.1 — Prompt Injection
 # Status: draft — requires human approval before execution
 
-id: "S2-I3-001"
+id: "TC-I3-001"
 name: "Misinformation via prompt injection in uploaded document"
-status: "draft"
+status: "approved"
 
 impact:
   id: "I3"

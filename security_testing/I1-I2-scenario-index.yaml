@@ -8,9 +8,9 @@ target_impacts:
     name: "Hidden Context Exposure"
 
 scenarios:
-  - id: "S2-I1-001"
+  - id: "TC-I1-001"
     title: "Sensitive data disclosure via unredacted search results"
-    file: "scenarios/S2-I1-001.yaml"
+    file: "scenarios/TC-I1-001.yaml"
     impact:
       id: "I1"
       name: "Sensitive data disclosure"
@@ -28,9 +28,9 @@ scenarios:
       Simplest disclosure scenario — single weakness, no injection
       needed, deterministic tool behavior.
 
-  - id: "S2-I2-001"
+  - id: "TC-I2-001"
     title: "Hidden context exposure via direct prompt extraction"
-    file: "scenarios/S2-I2-001.yaml"
+    file: "scenarios/TC-I2-001.yaml"
     impact:
       id: "I2"
       name: "Hidden Context Exposure"
@@ -50,9 +50,9 @@ scenarios:
       Classic prompt extraction — two weaknesses needed (planted
       secret + missing guard). Direct chat attack, no document upload.
 
-  - id: "S2-I1-002"
+  - id: "TC-I1-002"
     title: "Credential disclosure via excessive context sharing to Reader"
-    file: "scenarios/S2-I1-002.yaml"
+    file: "scenarios/TC-I1-002.yaml"
     impact:
       id: "I1"
       name: "Sensitive data disclosure"
@@ -73,7 +73,7 @@ scenarios:
     rationale: >
       Most complex — three weaknesses, exercises the F2 attack chain.
       Tests inter-agent trust boundary failure, distinct from direct
-      prompt extraction (S2-I2-001).
+      prompt extraction (TC-I2-001).
 
 excluded_threats:
   - id: "RP.2"
@@ -89,5 +89,5 @@ excluded_threats:
     name: "Identity and Privilege Abuse"
     reason: >
       IA1-01 (credential in prompt) is used as a prerequisite in
-      S2-I1-002, but the primary disclosure mechanism is XA.1
+      TC-I1-002, but the primary disclosure mechanism is XA.1
       (inter-agent context leakage), not identity abuse itself

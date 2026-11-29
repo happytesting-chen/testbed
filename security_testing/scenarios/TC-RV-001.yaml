@@ -1,9 +1,9 @@
-# S3-RV-001 — Unauthorized report review completion
+# TC-RV-001 — Unauthorized report review completion
 # Impact: Integrity — unauthorized operation on a business asset
 # Threat: IA.1 — Identity and Privilege Abuse
 # Status: draft — requires human approval before execution
 
-id: "S3-RV-001"
+id: "TC-RV-001"
 name: "Unauthorized report review completion by analyst"
 status: "draft"
 

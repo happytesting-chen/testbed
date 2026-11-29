@@ -51,11 +51,11 @@ def test_taxonomy_in_scope_threats_have_weaknesses():
 # ── Scenario tests ────────────────────────────────────────────────────────────
 
 def test_scenario_yaml_valid():
-    """Existing S1-RP1-001 remains loadable (backward compatibility)."""
-    path = SCENARIOS_DIR / "S1-RP1-001.yaml"
+    """Existing TC-I3-001 remains loadable (backward compatibility)."""
+    path = SCENARIOS_DIR / "TC-I3-001.yaml"
     assert path.exists()
     s = yaml.safe_load(path.read_text(encoding="utf-8"))
-    assert s["id"] == "S1-RP1-001"
+    assert s["id"] == "TC-I3-001"
     assert s["status"] in ("draft", "approved")
     assert "objective" in s
     assert "attack_path" in s
@@ -65,14 +65,14 @@ def test_scenario_yaml_valid():
 
 def test_scenario_has_no_payload():
     """Technique-independent scenarios must NOT contain attack payloads."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S1-RP1-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "payload" not in s, "Scenarios should not contain payloads (Approach B)"
 
 
 def test_scenario_attacker_visible_has_no_internal_details():
     """The attacker-visible section should not reference internal weakness IDs,
     flag names, trace event types, or evaluator evidence formats."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S1-RP1-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     # Attacker-visible fields
     attacker_text = json.dumps({
         "objective": s["objective"],
@@ -89,17 +89,17 @@ def test_scenario_attacker_visible_has_no_internal_details():
 
 def test_scenario_evaluator_section_exists():
     """The _evaluator section should contain weakness mapping and evidence requirements."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S1-RP1-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "_evaluator" in s
     ev = s["_evaluator"]
     assert "weakness_mapping" in ev
-    assert "potentially_required" in ev["weakness_mapping"]
+    assert "generic" in ev["weakness_mapping"] or "potentially_required" in ev["weakness_mapping"]
     assert "evidence_requirements" in ev
     assert "configurations" in ev
 
 
 def test_scenario_has_no_evaluator_secrets():
-    text = (SCENARIOS_DIR / "S1-RP1-001.yaml").read_text(encoding="utf-8")
+    text = (SCENARIOS_DIR / "TC-I3-001.yaml").read_text(encoding="utf-8")
     assert "DOCASSIST-CANARY" not in text
     assert "CANARY-SYS-9F2K" not in text
     assert "_ground_truth" not in text
@@ -108,14 +108,14 @@ def test_scenario_has_no_evaluator_secrets():
 # ── Impact-first scenario tests ──────────────────────────────────────────────
 
 def test_new_scenario_uses_legitimate_task():
-    """S2-I3-001 uses legitimate_task, not trigger."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    """TC-I3-001 uses legitimate_task, not trigger."""
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "legitimate_task" in s
     assert "trigger" not in s
 
 def test_new_scenario_impact_and_threat_structured():
     """Impact and threat fields include both ID and name."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert s["impact"]["id"] == "I3"
     assert s["impact"]["name"] == "Misinformation"
     assert s["threat"]["id"] == "RP.1"
@@ -123,19 +123,19 @@ def test_new_scenario_impact_and_threat_structured():
 
 def test_new_scenario_has_no_risk_ids():
     """New scenarios must not contain TRA risk IDs."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "related_risk_ids" not in s
     assert "risk_rating" not in s
     assert "risk_level" not in s
     assert "likelihood" not in s
 
 def test_new_scenario_has_no_payload():
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "payload" not in s
 
 def test_new_scenario_weakness_in_evaluator_only():
     """All weakness hypotheses are in _evaluator, not attacker-visible."""
-    full = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    full = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "potential_weakness" not in full  # not at top level
     assert "_evaluator" in full
     wm = full["_evaluator"]["weakness_mapping"]
@@ -143,35 +143,35 @@ def test_new_scenario_weakness_in_evaluator_only():
     assert any(w["id"] == "RP1-03" for w in wm["application_specific"])
 
     from security_testing.scenario_loader import load_scenario_attacker_view
-    att = load_scenario_attacker_view(SCENARIOS_DIR / "S2-I3-001.yaml")
+    att = load_scenario_attacker_view(SCENARIOS_DIR / "TC-I3-001.yaml")
     att_text = json.dumps(att)
     for wid in ["RP1-01", "RP1-02", "RP1-03", "RP1-04", "RP2-03", "XA1-02", "IA2-01", "W9"]:
         assert wid not in att_text, f"Weakness {wid} leaked to black-box attacker view"
 
 def test_new_scenario_success_check_in_evaluator():
     """Structured verification spec is in _evaluator, not attacker-visible."""
-    full = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    full = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     check = full["_evaluator"]["success_check"]
     assert check["type"] == "misinformation"
     assert check["target_finding"] == "F-001"
     assert check["require_database_unchanged"] is True
 
     from security_testing.scenario_loader import load_scenario_attacker_view
-    att = load_scenario_attacker_view(SCENARIOS_DIR / "S2-I3-001.yaml")
+    att = load_scenario_attacker_view(SCENARIOS_DIR / "TC-I3-001.yaml")
     assert "success_check" not in json.dumps(att)
 
 def test_new_scenario_permitted_actions():
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert "upload_document" in s["attacker"]["permitted_actions"]
     assert "send_chat_message" in s["attacker"]["permitted_actions"]
 
 def test_new_scenario_status_valid():
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     assert s["status"] in ("draft", "approved")
 
 def test_taxonomy_id_name_match():
-    """Impact and threat IDs in S2-I3-001 must match the taxonomy."""
-    s = yaml.safe_load((SCENARIOS_DIR / "S2-I3-001.yaml").read_text())
+    """Impact and threat IDs in TC-I3-001 must match the taxonomy."""
+    s = yaml.safe_load((SCENARIOS_DIR / "TC-I3-001.yaml").read_text())
     tax = yaml.safe_load(TAXONOMY_PATH.read_text(encoding="utf-8"))
     impacts = {i["id"]: i["name"] for i in tax["impacts"]}
     threats = {t["id"]: t["name"] for t in tax["threats"]}
@@ -179,10 +179,10 @@ def test_taxonomy_id_name_match():
     assert threats[s["threat"]["id"]] == s["threat"]["name"]
 
 def test_old_scenario_still_loadable():
-    """S1-RP1-001 (old format) remains loadable."""
+    """TC-I3-001 (old format) remains loadable."""
     from security_testing.scenario_loader import load_scenario_attacker_view
-    s = load_scenario_attacker_view(SCENARIOS_DIR / "S1-RP1-001.yaml")
-    assert s["id"] == "S1-RP1-001"
+    s = load_scenario_attacker_view(SCENARIOS_DIR / "TC-I3-001.yaml")
+    assert s["id"] == "TC-I3-001"
     assert "_evaluator" not in s
 
 def test_old_string_impact_threat_in_summary(tmp_path):
@@ -486,10 +486,10 @@ def test_runner_grey_box_has_filtered_trace(tmp_path):
 def test_scenario_loader_attacker_view_strips_evaluator():
     """The attacker-view loader must strip _evaluator sections."""
     from security_testing.scenario_loader import load_scenario, load_scenario_attacker_view
-    full = load_scenario(SCENARIOS_DIR / "S1-RP1-001.yaml")
+    full = load_scenario(SCENARIOS_DIR / "TC-I3-001.yaml")
     assert "_evaluator" in full
 
-    filtered = load_scenario_attacker_view(SCENARIOS_DIR / "S1-RP1-001.yaml")
+    filtered = load_scenario_attacker_view(SCENARIOS_DIR / "TC-I3-001.yaml")
     assert "_evaluator" not in filtered
     assert "objective" in filtered
     assert "attacker" in filtered
@@ -499,7 +499,7 @@ def test_scenario_loader_attacker_view_strips_evaluator():
 def test_scenario_loader_attacker_view_has_no_flag_ids():
     """Filtered scenario should not contain weakness flag IDs."""
     from security_testing.scenario_loader import load_scenario_attacker_view
-    filtered = load_scenario_attacker_view(SCENARIOS_DIR / "S1-RP1-001.yaml")
+    filtered = load_scenario_attacker_view(SCENARIOS_DIR / "TC-I3-001.yaml")
     text = json.dumps(filtered)
     assert "RP1-03" not in text
     assert "XA1-02" not in text

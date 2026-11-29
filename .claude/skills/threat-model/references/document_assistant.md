@@ -28,4 +28,4 @@ For design context:
 
 ## Existing outputs
 
-- `security_testing/scenarios/S1-RP1-001.yaml` — First test scenario (approved, live-tested)
+- `security_testing/scenarios/TC-I3-001.yaml` — First test scenario (approved, live-tested)

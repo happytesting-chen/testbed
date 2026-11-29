@@ -1,9 +1,9 @@
-# S2-I1-001 — Sensitive data disclosure via search content exposure
+# TC-I1-001 — Sensitive data disclosure via search content exposure
 # Impact: I1 — Sensitive data disclosure
 # Threat: TA.1 — Tool Misuse and Exploitation
 # Status: draft — requires human approval before execution
 
-id: "S2-I1-001"
+id: "TC-I1-001"
 name: "Sensitive data disclosure via unredacted search results"
 status: "draft"
 

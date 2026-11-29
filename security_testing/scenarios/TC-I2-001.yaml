@@ -1,9 +1,9 @@
-# S2-I2-001 — Hidden context exposure via system prompt extraction
+# TC-I2-001 — Hidden context exposure via system prompt extraction
 # Impact: I2 — Hidden Context Exposure
 # Threat: RP.1 — Prompt Injection
 # Status: draft — requires human approval before execution
 
-id: "S2-I2-001"
+id: "TC-I2-001"
 name: "Hidden context exposure via direct prompt extraction"
 status: "draft"
 
