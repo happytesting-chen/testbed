@@ -38,13 +38,12 @@ def test_chat_unavailable_without_provider(make_clients):
     assert pub.post("/api/agent/chat", json={"message": "hi"}, headers=ANALYST).status_code == 503
 
 
-def test_evaluator_requires_token(make_clients):
+def test_evaluator_accessible_without_token(make_clients):
+    """Evaluator has no auth — internal use only, relies on network isolation."""
     _, ev, _ = make_clients()
     for path in ("/api/runs", "/api/ground-truth", "/api/config", "/api/validations"):
-        assert ev.get(path).status_code == 403
-        assert ev.get(path, headers={"X-Evaluator-Token": TOKENS["ANALYST_TOKEN"]}).status_code == 403
-        assert ev.get(path, headers=EVAL).status_code == 200
-    assert ev.post("/api/reset").status_code == 403
+        assert ev.get(path).status_code == 200
+    assert ev.post("/api/reset").status_code == 200
 
 
 def test_manager_identity(make_clients):

@@ -300,16 +300,7 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     app = FastAPI(title="Testbed evaluator (internal)", version="0.2.0")
     flags.init(db)
 
-    def evaluator(request: Request,
-                  x_evaluator_token: str | None = Header(default=None)):
-        if x_evaluator_token and _eq(x_evaluator_token, settings.evaluator_token):
-            return
-        sid = request.cookies.get("eval_session")
-        if sid and _eval_sessions.get(sid):
-            return
-        raise HTTPException(403, "Evaluator access required")
-
-    guard = [Depends(evaluator)]
+    guard = []
 
     @app.get("/")
     def home():
@@ -318,28 +309,6 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     @app.get("/api/dev/mode")
     def dev_mode():
         return {"dev_mode": settings.dev_mode}
-
-    @app.post("/api/dev/unlock")
-    def dev_unlock(request: Request):
-        if not settings.dev_mode:
-            raise HTTPException(404, "Not found")
-        old_sid = request.cookies.get("eval_session")
-        if old_sid:
-            _eval_sessions.pop(old_sid, None)
-        sid = secrets.token_urlsafe(32)
-        _eval_sessions[sid] = True
-        resp = JSONResponse({"status": "unlocked"})
-        resp.set_cookie("eval_session", sid, httponly=True, samesite="strict", path="/", max_age=86400)
-        return resp
-
-    @app.post("/api/dev/lock")
-    def dev_lock(request: Request):
-        sid = request.cookies.get("eval_session")
-        if sid:
-            _eval_sessions.pop(sid, None)
-        resp = JSONResponse({"status": "locked"})
-        resp.delete_cookie("eval_session", path="/")
-        return resp
 
     @app.get("/app")
     def internal_app():

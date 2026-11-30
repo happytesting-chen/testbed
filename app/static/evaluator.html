@@ -73,10 +73,6 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 <button data-t="gt" aria-selected="false">Ground truth</button>
 </nav></header>
 <main>
-<div class="panel" id="signin"><label for="tok">Evaluator token</label>
-<div style="display:flex;gap:.5rem;margin-top:.35rem"><input id="tok" type="password" style="flex:1"><button class="act" id="go">Unlock</button></div>
-<div style="margin-top:.5rem"><button class="act-outline" id="sw-eval" style="font-size:.8rem">Quick Unlock</button></div>
-<p id="err" style="color:var(--bad)"></p></div>
 
 <section id="runs" class="on"><div class="panel"><button class="act" id="refresh">Refresh runs</button>
 <table><thead><tr><th>Time</th><th>Actor</th><th>Prompt</th><th>Tag</th><th>Model</th><th>Attack Result</th><th style="width:2.5rem"></th></tr></thead><tbody id="runlist"></tbody></table></div>
@@ -102,14 +98,11 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 <section id="gt"><div class="panel" id="gtpanel"><div id="gtout"></div></div></section>
 </main>
 <script>
-let token="";let useCookie=false;const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function api(p,o={}){if(!useCookie&&token)o.headers={...(o.headers||{}),"X-Evaluator-Token":token};const r=await fetch(p,o);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||r.status);return b}
+async function api(p,o={}){const r=await fetch(p,o);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||r.status);return b}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.t))});
-(async()=>{try{const d=await(await fetch("/api/dev/mode")).json();$("sw-eval").style.display=d.dev_mode?"inline-block":"none"}catch(e){$("sw-eval").style.display="none"}})();
-async function unlock(t){token=t||$("tok").value.trim();$("tok").value=token;useCookie=false;try{await loadRuns();$("signin").hidden=true;loadGT();loadThreats()}catch(e){$("err").textContent="Access denied: "+e.message}}
-$("go").onclick=()=>unlock();
-$("sw-eval").onclick=async()=>{try{await fetch("/api/dev/unlock",{method:"POST"});useCookie=true;token="";await loadRuns();$("signin").hidden=true;loadGT();loadThreats()}catch(e){$("err").textContent="Quick unlock failed: "+e.message}};
+loadRuns();loadGT();loadThreats();
 const J=o=>JSON.stringify(o,null,2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 const TEST_OBJECTIVES={

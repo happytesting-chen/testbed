@@ -64,18 +64,11 @@ def test_dev_switch_disabled_by_default(make_clients, monkeypatch):
     assert r.status_code == 404
 
 
-def test_dev_unlock_disabled_by_default(make_clients, monkeypatch):
-    """POST /api/dev/unlock returns 404 when DEV_MODE is not true."""
-    monkeypatch.setenv("DEV_MODE", "false")
-    from app.config import load_settings
-    from app.main import create_evaluator_app
-    from app.db import Database
-    s = load_settings()
-    db = Database(s.data_dir)
-    from starlette.testclient import TestClient
-    ev = TestClient(create_evaluator_app(s, db, None))
-    r = ev.post("/api/dev/unlock")
-    assert r.status_code == 404
+def test_evaluator_has_no_auth(make_clients):
+    """Evaluator endpoints require no authentication."""
+    _, ev, _ = make_clients()
+    r = ev.get("/api/runs")
+    assert r.status_code == 200
 
 
 # ── Dev mode enabled ─────────────────────────────────────────────────────────
@@ -182,17 +175,11 @@ def test_no_auth_rejected(make_clients):
     assert r.status_code == 401
 
 
-def test_evaluator_header_still_works(make_clients):
-    """Evaluator header auth is unaffected."""
-    _, ev, _ = make_clients()
-    r = ev.get("/api/runs", headers=EVAL)
-    assert r.status_code == 200
-
-
-def test_evaluator_no_auth_rejected(make_clients):
+def test_evaluator_no_auth_required(make_clients):
+    """Evaluator has no auth — internal use only, relies on network isolation."""
     _, ev, _ = make_clients()
     r = ev.get("/api/runs")
-    assert r.status_code == 403
+    assert r.status_code == 200
 
 
 # ── Analysis endpoint ────────────────────────────────────────────────────────
