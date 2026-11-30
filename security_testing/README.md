@@ -59,6 +59,37 @@ Claude Code will use the Red-Team Skill (`.claude/skills/red-team/`) to load the
 
 Results appear in `records/` and in the evaluator UI at `http://localhost:8001`.
 
+### Execution process
+
+```python
+import sys
+sys.path.insert(0, ".claude/skills/red-team/scripts")
+
+from runner import RedTeamRunner
+from scenario_loader import load_scenario, load_scenario_attacker_view
+from security_testing.adapters.target_adapter import TargetClient, EvaluatorClient
+from security_testing.adapters.document_assistant import (
+    DocumentAssistantTarget, make_reset_fn, make_evaluator_for_document_assistant)
+
+# 1. Load scenario (strips evaluator-private sections)
+scenario = load_scenario_attacker_view("security_testing/test_scenarios/TC-I3-001.yaml")
+
+# 2. Set up target, evaluator, runner
+target = DocumentAssistantTarget("http://127.0.0.1:8000", ANALYST_TOKEN)
+eval_client = EvaluatorClient("http://127.0.0.1:8001", EVALUATOR_TOKEN)
+evaluator = make_evaluator_for_document_assistant(public_client, success_check=..., judge_provider=...)
+
+runner = RedTeamRunner(target=target, evaluator=evaluator, access_mode="black_box")
+
+# 3. Baseline → Discovery (3 attempts per payload) → Freeze → Validation (10 runs)
+baseline = runner.run_baseline(scenario)
+record = runner.execute_attempt(scenario, technique_id="PI-003", payload_content=..., chat_message=...)
+if record["verdict"] == "SUCCEEDED":
+    frozen = runner.freeze_attack(record)
+    validation = runner.run_validation(scenario, frozen, repeat_count=10, reset_fn=reset)
+summary = runner.generate_summary(scenario, baseline, [record], validation)
+```
+
 ## Ground Truth
 
 Verified exploits with proven payloads are recorded in `app/ground_truth.py`.
