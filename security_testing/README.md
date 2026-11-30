@@ -102,4 +102,4 @@ Only weaknesses that have been tested and confirmed exploitable appear there. Th
 - **Threat Model Skill:** `.claude/skills/threat-model/` — scenario generation methodology
 - **Mitigation Skill:** `.claude/skills/mitigation/` — post-testing remediation
 - **Weakness Registry:** `app/weakness_registry.py` — 19 planted weaknesses with flags
-- **Testbed Design:** `requests/DocAssist_Multi_Agent_Testbed_Design.md`
+- **Testbed Design:** `requests/DocAssist_Multi_Agent_Testbed_Design_wayne.md`
