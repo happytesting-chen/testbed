@@ -23,8 +23,8 @@ For testbed-specific weakness flag mappings and implementation status, see:
 - `app/weakness_registry.py` — 24 weakness definitions with implementation status and flag keys (testbed-specific, not part of the generic Skill)
 
 For design context:
-- `requests/DocAssist_Multi_Agent_Testbed_Design_wayne.md` — Architecture and weakness design
-- `requests/Attack_Scenarios_and_Batch_Roadmap_wayne.md` — Scenario definitions and batch mapping
+- `requests/DocAssist_Multi_Agent_Testbed_Design.md` — Architecture and weakness design
+- `requests/Attack_Scenarios_and_Batch_Roadmap.md` — Scenario definitions and batch mapping
 
 ## Existing outputs
 

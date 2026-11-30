@@ -292,5 +292,5 @@ Dependencies are classified as **mandatory** (the chain cannot succeed without t
 
 ## Related documents
 
-- [Agentic AI Security Testbed Design](Agentic%20AI%20Security%20Testbed%20Design.md): the full CitizenDesk design this is adapted from.
+- [Agentic AI Security Testbed Design](CitizenDesk/Agentic%20AI%20Security%20Testbed%20Design.md): the full CitizenDesk design this is adapted from.
 - [DocAssist Multi-Agent Build Specification](DocAssist_Multi_Agent_Build_Specification.md): the technical brief for implementation.
