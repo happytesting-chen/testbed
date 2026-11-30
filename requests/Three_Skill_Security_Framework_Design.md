@@ -72,7 +72,7 @@ def validate_scenarios(scenarios: list[TestScenario],
 2. Cross-reference against `app/weakness_registry.py` for known weaknesses
 3. Identify additional potential weaknesses beyond the existing 24
 4. Generate scenarios with concrete payloads
-5. Write output to `security_testing/scenarios/` as YAML
+5. Write output to `security_testing/test_scenarios/` as YAML
 
 ### Output schema: `scenarios.yaml`
 
@@ -531,7 +531,7 @@ security_testing/              # Reusable Python modules (not Claude-specific)
 2. Create `security_testing/schemas.py` with scenario dataclasses
 3. Create `security_testing/threat_model.py` — reads codebase, generates scenarios
 4. Test: generate scenarios for S1 and S2 against the Document Assistant
-5. Output: `security_testing/scenarios/S1-F1-001.yaml` reviewed and approved
+5. Output: `security_testing/test_scenarios/S1-F1-001.yaml` reviewed and approved
 
 ### Phase 2 — Red-Team Testing Skill
 

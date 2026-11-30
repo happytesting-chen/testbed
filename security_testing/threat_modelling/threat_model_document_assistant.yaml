@@ -188,7 +188,7 @@ weakness_mapping:
         generic: "W12 — Insufficient context scoping"
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Test Scenarios (see security_testing/scenarios/TC-*.yaml for details)
+# Test Scenarios (see security_testing/test_scenarios/TC-*.yaml for details)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 test_scenarios:

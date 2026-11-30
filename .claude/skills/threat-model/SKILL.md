@@ -118,7 +118,7 @@ If a simpler configuration is viable, use it. Document the reasoning.
 
 ## Output — Test Scenarios
 
-Save to `security_testing/scenarios/<scenario_id>.yaml`
+Save to `security_testing/test_scenarios/<scenario_id>.yaml`
 
 Each scenario file is self-contained. Use unique scenario IDs that won't collide across targets.
 

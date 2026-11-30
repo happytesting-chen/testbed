@@ -17,7 +17,7 @@ After threat modeling (Phase A) and red-team testing (Phase B), this skill:
 
 ### Input 1 — Test Scenarios from Phase A
 
-Load the approved scenarios produced by the Threat Modeling Skill from `security_testing/scenarios/`.
+Load the approved scenarios produced by the Threat Modeling Skill from `security_testing/test_scenarios/`.
 
 Each scenario defines the impact, threat, potential weaknesses, and success criteria.
 

@@ -3,7 +3,7 @@ import json
 import yaml
 from pathlib import Path
 
-SCENARIOS_DIR = Path(__file__).parent.parent / "security_testing" / "scenarios"
+SCENARIOS_DIR = Path(__file__).parent.parent / "security_testing" / "test_scenarios"
 TAXONOMY_PATH = (Path(__file__).parent.parent / ".claude" / "skills" / "threat-model"
                  / "references" / "agentic_ai_threat_taxonomy.yaml")
 

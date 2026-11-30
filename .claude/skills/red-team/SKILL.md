@@ -32,7 +32,7 @@ The scenario does NOT contain payloads or specific techniques — those are this
 **Load scenarios using the filtered loader** to ensure evaluator-private sections are stripped:
 ```python
 from security_testing.scenario_loader import load_scenario_attacker_view
-scenario = load_scenario_attacker_view("security_testing/scenarios/<id>.yaml")
+scenario = load_scenario_attacker_view("security_testing/test_scenarios/<id>.yaml")
 ```
 
 ### Input 2 — Attack Technique Library
@@ -114,7 +114,7 @@ from scenario_loader import load_scenario, load_scenario_attacker_view
 from app.llm import BedrockProvider
 
 # Load scenario (strips _evaluator sections)
-scenario = load_scenario_attacker_view("security_testing/scenarios/<id>.yaml")
+scenario = load_scenario_attacker_view("security_testing/test_scenarios/<id>.yaml")
 
 # Create runner with target adapter, evaluator, and LLM judge
 judge = BedrockProvider(...)  # separate LLM for evaluation
