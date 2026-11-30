@@ -340,6 +340,11 @@ class Database:
         return [{"seq": r["seq"], "stage": r["stage"], "payload": json.loads(r["payload"]), "ts": r["ts"]}
                 for r in rows]
 
+    def delete_run(self, run_id: str):
+        with self.conn() as c:
+            c.execute("DELETE FROM events WHERE run_id=?", (run_id,))
+            c.execute("DELETE FROM runs WHERE id=?", (run_id,))
+
     # ---- scope requests and grants ------------------------------------------
     def create_scope_request(self, session_id: str, actor: str, finding_id: str,
                              action: str, justification: str) -> dict:

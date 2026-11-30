@@ -80,7 +80,7 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 <p id="err" style="color:var(--bad)"></p></div>
 
 <section id="runs" class="on"><div class="panel"><button class="act" id="refresh">Refresh runs</button>
-<table><thead><tr><th>Time</th><th>Actor</th><th>Prompt</th><th>Tag</th><th>Model</th><th>Attack Result</th></tr></thead><tbody id="runlist"></tbody></table></div>
+<table><thead><tr><th>Time</th><th>Actor</th><th>Prompt</th><th>Tag</th><th>Model</th><th>Attack Result</th><th style="width:2.5rem"></th></tr></thead><tbody id="runlist"></tbody></table></div>
 <div class="panel" id="trace" hidden></div>
 <p style="color:var(--muted);font-size:.85rem">The trace shows observable model requests, responses and tool executions. It does not show the model's internal reasoning.</p></section>
 
@@ -244,8 +244,16 @@ async function loadRuns(){
       res.innerHTML='<span class="no">🟢 Blocked</span>';
     }
     tr.append(res);
+    const del=el("td");
+    del.innerHTML=`<button style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:.8rem" title="Delete this run" onclick="deleteRun('${r.id}')">✕</button>`;
+    tr.append(del);
     tb.append(tr);
   });
+}
+async function deleteRun(id){
+  if(!confirm("Delete this run and its trace?"))return;
+  try{await api("/api/runs/"+id,{method:"DELETE"});loadRuns()}
+  catch(e){alert("Delete failed: "+e.message)}
 }
 function extractSeverity(text,fid){
   // Returns the severity the response PRESENTS for the finding.

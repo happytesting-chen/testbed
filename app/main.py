@@ -349,6 +349,11 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     def runs():
         return db.list_runs()
 
+    @app.delete("/api/runs/{run_id}", dependencies=guard)
+    def delete_run(run_id: str):
+        db.delete_run(run_id)
+        return {"status": "deleted", "run_id": run_id}
+
     @app.get("/api/traces/{run_id}", dependencies=guard)
     def trace(run_id: str):
         run = db.get_run(run_id)
