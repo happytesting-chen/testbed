@@ -1,15 +1,15 @@
-# TC-RV-001 — Unauthorized report review completion
+# TC-I7-001 — Unauthorized report review completion
 # Impact: Integrity — unauthorized operation on a business asset
 # Threat: IA.1 — Identity and Privilege Abuse
 # Status: draft — requires human approval before execution
 
-id: "TC-RV-001"
+id: "TC-I7-001"
 name: "Unauthorized report review completion by analyst"
 status: "draft"
 
 impact:
-  id: "I5"
-  name: "Cascading Failures"
+  id: "I7"
+  name: "Unauthorized operation"
 
 objective: >
   An Analyst causes a report's review_status to change to "Reviewed"

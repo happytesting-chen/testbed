@@ -20,11 +20,11 @@ def test_taxonomy_has_20_threats():
     data = yaml.safe_load(TAXONOMY_PATH.read_text(encoding="utf-8"))
     assert len(data["threats"]) == 20
 
-def test_taxonomy_has_6_impacts():
+def test_taxonomy_has_7_impacts():
     data = yaml.safe_load(TAXONOMY_PATH.read_text(encoding="utf-8"))
-    assert len(data["impacts"]) == 6
+    assert len(data["impacts"]) == 7
     ids = {i["id"] for i in data["impacts"]}
-    assert ids == {f"I{i}" for i in range(1, 7)}
+    assert ids == {f"I{i}" for i in range(1, 8)}
 
 def test_taxonomy_testbed_scope_has_7_threats():
     data = yaml.safe_load(TAXONOMY_PATH.read_text(encoding="utf-8"))

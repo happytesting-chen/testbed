@@ -3,7 +3,7 @@
 # Three layers:
 #   Weaknesses (W1–W12) — standing conditions that enable threats
 #   Threats (20 categories)  — events that exploit weaknesses
-#   Impacts (I1–I6)  — harmful outcomes caused by threats
+#   Impacts (I1–I7)  — harmful outcomes caused by threats
 #
 # This taxonomy is generic — it applies to any multi-agent AI system.
 
@@ -218,7 +218,7 @@ threats:
     description: "Agent exploits human trust, cognitive biases, or social dynamics to influence decisions."
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# IMPACTS — Harmful Outcomes (I1–I6)
+# IMPACTS — Harmful Outcomes (I1–I7)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 impacts:
@@ -245,3 +245,7 @@ impacts:
   - id: "I6"
     name: "Availability & cost loss"
     description: "Service disruption or excessive resource consumption causing operational or financial impact."
+
+  - id: "I7"
+    name: "Unauthorized operation"
+    description: "An action is performed without proper authorization, beyond the user's intent, or by bypassing access controls."
