@@ -461,16 +461,17 @@ async function showTrace(id){
   box.append(el('hr'));
   const analysisBox=document.createElement('div');
   analysisBox.className='analysis-box';
-  analysisBox.innerHTML='<h4>⚙ Generating evaluation analysis…</h4>';
+  const verdictLabel=isBaseline?'📋 Baseline':attackSucceeded?'🔴 Succeeded':'🟢 Blocked';
+  analysisBox.innerHTML=`<h4>⚙ Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Generating analysis from trace…</p>`;
   box.append(analysisBox);
   box.scrollIntoView();
 
-  // Fetch analysis from backend
+  // Fetch LLM analysis from backend
   try{
     const a=await api("/api/analyze/"+id);
-    analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis — ${a.verdict}</h4><p>${esc(a.analysis)}</p>`;
+    analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis — ${verdictLabel}</h4><p style="white-space:pre-wrap;line-height:1.6">${esc(a.analysis)}</p>`;
   }catch(err){
-    analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis</h4><p style="color:var(--muted)">Analysis unavailable: ${err.message}</p>`;
+    analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Analysis unavailable: ${err.message}</p>`;
   }
 }
 $("refresh").onclick=loadRuns;
