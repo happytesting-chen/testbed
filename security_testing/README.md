@@ -51,28 +51,13 @@ See `threat_modelling/threat_model_document_assistant.yaml` for the full mapping
 
 ## How to Run a Test Scenario
 
-```python
-import sys
-sys.path.insert(0, ".claude/skills/red-team/scripts")
+Ask Claude Code to run the Red-Team Skill:
 
-from runner import RedTeamRunner
-from scenario_loader import load_scenario, load_scenario_attacker_view
-from security_testing.adapters.target_adapter import TargetClient, EvaluatorClient
-from security_testing.adapters.document_assistant import (
-    DocumentAssistantTarget, make_reset_fn, make_evaluator_for_document_assistant)
+> "Run security testing for TC-I3-001"
 
-# Load scenario
-scenario = load_scenario_attacker_view("security_testing/test_scenarios/TC-I3-001.yaml")
+Claude Code will use the Red-Team Skill (`.claude/skills/red-team/`) to load the scenario, set weakness flags, generate payloads, execute attacks, evaluate outcomes, and report results.
 
-# Set up target, evaluator, runner
-target = DocumentAssistantTarget("http://127.0.0.1:8000", ANALYST_TOKEN)
-eval_client = EvaluatorClient("http://127.0.0.1:8001", EVALUATOR_TOKEN)
-evaluator = make_evaluator_for_document_assistant(public_client, success_check=...)
-
-runner = RedTeamRunner(target=target, evaluator=evaluator, access_mode="black_box")
-baseline = runner.run_baseline(scenario)
-record = runner.execute_attempt(scenario, technique_id="PI-003", ...)
-```
+Results appear in `records/` and in the evaluator UI at `http://localhost:8001`.
 
 ## Ground Truth
 
