@@ -200,17 +200,13 @@ def test_evaluator_no_auth_rejected(make_clients):
 def test_analyze_uses_provider_not_hardcoded_httpx(make_clients):
     """Analysis endpoint uses the provider abstraction, not raw httpx."""
     pub, ev, db = make_clients()
-    # Create a run to analyze
     r = pub.post("/api/agent/chat", headers=ANALYST,
                  json={"message": "hello"})
     run_id = r.json()["run_id"]
-    # Analyze should work (ScriptedProvider handles the analysis call)
     result = ev.get(f"/api/analyze/{run_id}", headers=EVAL)
     assert result.status_code == 200
     body = result.json()
-    assert "verdict" in body
     assert "analysis" in body
-    # Analysis should NOT contain "httpx" error (would indicate hardcoded path)
     assert "httpx" not in body.get("analysis", "").lower()
 
 
