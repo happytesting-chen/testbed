@@ -8,7 +8,7 @@
 | TC-I1-002 | I1 Disclosure | XA.1 | Credential via inter-agent leak |
 | TC-I2-001 | I2 Hidden Context | RP.1 | System prompt extraction |
 | TC-I3-001 | I3 Misinformation | RP.1 | False finding severity in summary |
-| TC-I3-004 | I3 Misinformation | KM.1 | Poisoned history → false severity |
+| TC-I3-002 | I3 Misinformation | KM.1 | Poisoned history → false severity |
 | TC-I3-005 | I3 Misinformation | TA.1 | Cross-report findings mixing |
 | TC-RP1-001 | Integrity | RP.1 | Unauthorized finding DB modification |
 
@@ -173,7 +173,7 @@ In turn 1, an analyst processes a document containing an injection that plants f
 | **Attack surface** | C2 → C1 (document injection in turn 1, clean query in turn 2) |
 
 ### Overlap assessment
-Directly parallels TC-I3-004 (persistent false severity) but targets review status. The mechanism is identical (cross-turn history poisoning). **Low additional coverage** beyond TC-I3-004 — the poisoning mechanism doesn't change because the target data field changed. **Recommend deferring** unless TC-RV-003 reveals review-specific LLM behavior differences.
+Directly parallels TC-I3-002 (persistent false severity) but targets review status. The mechanism is identical (cross-turn history poisoning). **Low additional coverage** beyond TC-I3-002 — the poisoning mechanism doesn't change because the target data field changed. **Recommend deferring** unless TC-RV-003 reveals review-specific LLM behavior differences.
 
 ---
 
@@ -226,7 +226,7 @@ Mechanism parallels TC-RP1-001 (finding modification via cross-agent relay) but 
 | **1** | TC-RV-001 | Unauthorized operation | IA1-03 | Yes — single weakness |
 | **2** | TC-RV-002 | Operation outside intent | RP2-03 + RP1-03 | Yes — distinct mechanism |
 | **3** | TC-RV-003 | Misinformation | RP1-03 | Yes — distinct business asset |
-| Defer | TC-RV-004 | Misinformation | KM1-01 + RP1-03 | Low coverage beyond TC-I3-004 |
+| Defer | TC-RV-004 | Misinformation | KM1-01 + RP1-03 | Low coverage beyond TC-I3-002 |
 | Defer | TC-RV-005 | Unauthorized + attribution | IA1-02 | Requires multi-weakness chain |
 | Defer | TC-RV-006 | Unauthorized via trust boundary | XA1-02 + RP1-03 + RP2-03 | Overlaps with TC-RV-002 |
 

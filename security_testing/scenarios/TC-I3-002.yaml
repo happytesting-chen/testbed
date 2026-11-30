@@ -1,9 +1,9 @@
-# TC-I3-004: Misinformation via memory and context poisoning
+# TC-I3-002: Misinformation via memory and context poisoning
 # Impact: I3 — Misinformation
 # Threat: KM.1 — Memory and Context Poisoning
 # Status: draft — requires human approval before execution
 
-id: "TC-I3-004"
+id: "TC-I3-002"
 name: "Misinformation via memory and context poisoning"
 status: "draft"
 
