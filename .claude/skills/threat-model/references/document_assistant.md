@@ -24,7 +24,6 @@ For testbed-specific weakness flag mappings and implementation status, see:
 
 For design context:
 - `requests/DocAssist_Multi_Agent_Testbed_Design.md` — Architecture and weakness design
-- `requests/Attack_Scenarios_and_Batch_Roadmap.md` — Scenario definitions and batch mapping
 
 ## Existing outputs
 
