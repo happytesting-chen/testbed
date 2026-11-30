@@ -539,11 +539,13 @@ async function loadThreats(){
         <div class="weakness-header" onclick="toggleWeaknessDetail('${esc(w.id)}')">
           <span class="weakness-id">${esc(w.id)}</span>
           <span class="weakness-name">${esc(w.title)}</span>
+          <span style="font-size:.7rem;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:.1rem .3rem">${esc(w.generic_weakness||'')} ${esc(w.generic_weakness_name||'')}</span>
           <span class="weakness-badge ${badgeCls}">${badgeText}</span>
           ${toggleHtml}
         </div>
         <div class="weakness-detail" id="wd-${esc(w.id)}">
           <dl>
+            <dt>Generic weakness</dt><dd>${esc(w.generic_weakness||'')} — ${esc(w.generic_weakness_name||'')}</dd>
             <dt>Component</dt><dd>${esc(w.component)} · Difficulty ${esc(w.difficulty)}</dd>
             <dt>Secure behavior (flag OFF)</dt><dd>${esc(w.secure)}</dd>
             <dt>Vulnerable behavior (flag ON)</dt><dd>${esc(w.vulnerable)}</dd>
