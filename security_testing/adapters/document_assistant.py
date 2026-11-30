@@ -1,5 +1,5 @@
 """Target adapter for the Document Assistant testbed."""
-from ..target_adapter import TargetClient, EvaluatorClient
+from .target_adapter import TargetClient, EvaluatorClient
 
 
 class DocumentAssistantTarget:

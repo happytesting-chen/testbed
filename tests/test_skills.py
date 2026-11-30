@@ -518,7 +518,7 @@ def test_evaluator_importable():
 
 
 def test_target_adapter_importable():
-    from security_testing.target_adapter import TargetClient, EvaluatorClient
+    from security_testing.adapters.target_adapter import TargetClient, EvaluatorClient
     assert TargetClient is not None
     assert EvaluatorClient is not None
 

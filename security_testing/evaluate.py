@@ -9,7 +9,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .target_adapter import EvaluatorClient
+from .adapters.target_adapter import EvaluatorClient
 
 
 class SecurityEvaluator:

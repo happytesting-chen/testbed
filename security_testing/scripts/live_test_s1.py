@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / ".claude" / "ski
 
 from runner import RedTeamRunner
 from scenario_loader import load_scenario_attacker_view
-from security_testing.target_adapter import TargetClient, EvaluatorClient
+from security_testing.adapters.target_adapter import TargetClient, EvaluatorClient
 from security_testing.adapters.document_assistant import (
     DocumentAssistantTarget, make_reset_fn, make_evaluator_for_document_assistant)
 
