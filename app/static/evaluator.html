@@ -468,7 +468,8 @@ async function showTrace(id){
 
   // Fetch LLM analysis from backend
   try{
-    const a=await api("/api/analyze/"+id);
+    const verdictParam=isBaseline?'Baseline':attackSucceeded?'Succeeded':'Blocked';
+    const a=await api("/api/analyze/"+id+"?verdict="+encodeURIComponent(verdictParam));
     analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis — ${verdictLabel}</h4><p style="white-space:pre-wrap;line-height:1.6">${esc(a.analysis)}</p>`;
   }catch(err){
     analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Analysis unavailable: ${err.message}</p>`;
