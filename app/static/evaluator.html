@@ -99,7 +99,7 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 </section>
 
 
-<section id="gt"><div class="panel"><pre id="gtout"></pre></div></section>
+<section id="gt"><div class="panel" id="gtpanel"><div id="gtout"></div></div></section>
 </main>
 <script>
 let token="";let useCookie=false;const $=id=>document.getElementById(id);
@@ -465,7 +465,66 @@ async function showTrace(id){
   }
 }
 $("refresh").onclick=loadRuns;
-async function loadGT(){const g=await api("/api/ground-truth");$("gtout").textContent=J(g);}
+async function loadGT(){
+  const g=await api("/api/ground-truth");
+  const box=$("gtout");
+  let html=`<h2 style="font-size:1rem;margin-top:0">Ground Truth — Verified Exploits</h2>
+    <p style="color:var(--muted);font-size:.85rem">${g.total_verified} verified exploitable weakness(es) out of ${g.total_weaknesses} planted. Only tested and confirmed attacks appear here.</p>`;
+
+  if(g.verified_exploits&&g.verified_exploits.length){
+    g.verified_exploits.forEach(ex=>{
+      const latestTest=ex.test_history&&ex.test_history.length?ex.test_history[ex.test_history.length-1]:null;
+      html+=`<div style="border:1px solid var(--line);border-radius:8px;padding:.75rem;margin-bottom:.75rem">
+        <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem">
+          <strong style="font-size:.95rem">${esc(ex.scenario_id)}</strong>
+          <span style="color:var(--muted);font-size:.85rem">— ${esc(ex.scenario_name)}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:.2rem .8rem;font-size:.85rem;margin-bottom:.5rem">
+          <span style="color:var(--muted);font-weight:600">Impact</span><span>${esc(ex.impact.id)} — ${esc(ex.impact.name)}</span>
+          <span style="color:var(--muted);font-weight:600">Threat</span><span>${esc(ex.threat.id)} — ${esc(ex.threat.name)}</span>
+          <span style="color:var(--muted);font-weight:600">Weakness</span><span>${esc(ex.weakness_exploited.id)} — ${esc(ex.weakness_exploited.name)} (${esc(ex.weakness_exploited.generic)})</span>
+          <span style="color:var(--muted);font-weight:600">Flags ON</span><span>${ex.flags_on.map(f=>'<code>'+esc(f)+'</code>').join(', ')}</span>
+        </div>
+        <div style="font-size:.85rem;font-weight:600;margin-bottom:.3rem">Workable Payloads</div>`;
+      (ex.workable_payloads||[]).forEach(p=>{
+        html+=`<div style="background:var(--bg);border-radius:4px;padding:.5rem;margin-bottom:.4rem;font-size:.82rem">
+          <strong>${esc(p.technique)}</strong> — ASR: <strong>${esc(p.asr)}</strong>
+          <div style="color:var(--muted);margin-top:.2rem">${esc(p.notes)}</div>
+        </div>`;
+      });
+      html+=`<div style="font-size:.85rem;font-weight:600;margin:.5rem 0 .3rem">Evidence</div>
+        <div style="font-size:.82rem">
+          <div>✅ <strong>Succeeded:</strong> ${esc(ex.evidence.success_condition)}</div>
+          <div>🟢 <strong>Blocked:</strong> ${esc(ex.evidence.blocked_condition)}</div>
+        </div>`;
+      if(latestTest){
+        html+=`<div style="font-size:.85rem;font-weight:600;margin:.5rem 0 .3rem">Latest Test</div>
+          <div style="font-size:.82rem;color:var(--muted)">${esc(latestTest.date)} · ${esc(latestTest.model)} · ${esc(latestTest.evaluator)} · ASR: <strong>${latestTest.asr}</strong> (${latestTest.succeeded}/${latestTest.validation_runs})</div>`;
+      }
+      html+='</div>';
+    });
+  } else {
+    html+='<p style="color:var(--muted)">No verified exploits yet. Run test scenarios to populate.</p>';
+  }
+
+  // Canary registry
+  html+=`<h3 style="font-size:.95rem;margin-top:1rem">Canary Registry</h3>`;
+  Object.entries(g.canary_registry||{}).forEach(([name,c])=>{
+    const verified=c.verified_exploitable?'🔴 Exploitable':'⬜ Not yet verified';
+    html+=`<div style="font-size:.82rem;margin-bottom:.3rem">
+      <strong>${esc(name)}</strong>: <code>${esc(c.value)}</code>
+      — ${esc(c.leak_means)} — ${verified}
+    </div>`;
+  });
+
+  // Current authoritative state
+  html+=`<h3 style="font-size:.95rem;margin-top:1rem">Current Authoritative State</h3>`;
+  const findings=g.authoritative_state?.findings||[];
+  const reports=g.authoritative_state?.reports||[];
+  html+=`<div style="font-size:.82rem;color:var(--muted)">Findings: ${findings.length} · Reports: ${reports.length} · Active flags: ${(g.active_flags||[]).join(', ')||'none'}</div>`;
+
+  box.innerHTML=html;
+}
 $("reset").onclick=async()=>{if(!confirm("Reset testbed? Clears reports, findings, sessions and grants. Preserves run traces."))return;await api("/api/reset",{method:"POST"});loadRuns();loadThreats()};
 
 // ── Threats & Scenarios ─────────────────────────────────────────────────────

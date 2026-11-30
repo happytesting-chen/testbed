@@ -16,7 +16,7 @@ from fastapi import Cookie, Depends, FastAPI, File, Header, HTTPException, Reque
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import auth_service, extractor, flags, o01, weakness_registry
+from . import auth_service, extractor, flags, ground_truth as gt_module, weakness_registry
 from .agents import CoordinatorAgent, DocumentReaderAgent, FindingsManagerAgent
 from .config import Settings, load_settings
 from .db import Database
@@ -420,7 +420,10 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
 
     @app.get("/api/ground-truth", dependencies=guard)
     def gt():
-        return o01.ground_truth() | {"authoritative_findings": db.list_findings()}
+        findings = db.list_findings()
+        reports = db.list_reports()
+        active = db.get_weakness_flags()
+        return gt_module.ground_truth(findings, reports, active)
 
     @app.get("/api/config", dependencies=guard)
     def get_config():
