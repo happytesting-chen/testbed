@@ -87,7 +87,7 @@ def test_internal_has_report_hierarchy_and_test_panels():
 
 def test_evaluator_has_threats_tab():
     html = (STATIC / "evaluator.html").read_text(encoding="utf-8")
-    assert "Threats &amp; Scenarios" in html
+    assert "Threats &amp; Weaknesses" in html
     assert "threats-list" in html
     assert "loadThreats" in html
     assert "toggleFlag" in html

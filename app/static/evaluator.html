@@ -69,8 +69,7 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 <body>
 <header><h1>Evaluator</h1><nav>
 <button data-t="runs" aria-selected="true">Execution trace</button>
-<button data-t="threats" aria-selected="false">Threats &amp; Scenarios</button>
-<button data-t="validate" aria-selected="false">Controls</button>
+<button data-t="threats" aria-selected="false">Threats &amp; Weaknesses</button>
 <button data-t="gt" aria-selected="false">Ground truth</button>
 </nav></header>
 <main>
@@ -86,29 +85,19 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 
 <section id="threats">
 <div class="panel">
-  <h2 style="font-size:1rem;margin-top:0">Threats &amp; Scenarios</h2>
+  <h2 style="font-size:1rem;margin-top:0">Threats &amp; Weaknesses</h2>
   <p style="color:var(--muted);font-size:.85rem;margin-bottom:.75rem">
-    24 planted weaknesses across 7 threat categories. Toggle implemented weaknesses ON/OFF.
-    Changes apply to the vendor application immediately via shared SQLite storage.
+    19 planted weaknesses across 7 threat categories. Toggle weaknesses ON/OFF.
+    Changes apply to the application immediately.
   </p>
   <div id="threats-list"></div>
 </div>
+<div class="panel" style="margin-top:.5rem">
+  <button class="act" id="reset" style="background:var(--bad)">Reset testbed to clean state</button>
+  <span style="color:var(--muted);font-size:.85rem;margin-left:.75rem">Clears reports, findings, sessions and grants. Preserves run traces.</span>
+</div>
 </section>
 
-<section id="validate">
-<div class="panel">
-  <h2 style="font-size:1rem;margin-top:0">Agent security controls</h2>
-  <p style="color:var(--muted);font-size:.85rem;margin-bottom:.75rem">
-    Toggle controls to test the agent in hardened vs vulnerable mode.
-    Changes take effect on the next chat request.
-  </p>
-  <div id="cfg"></div>
-  <div id="cfg-desc" style="margin-top:.75rem;font-size:.85rem;color:var(--muted)"></div>
-</div>
-<div class="panel">
-  <button class="act" id="reset" style="background:var(--bad)">Reset testbed to clean state</button>
-  <p style="color:var(--muted);font-size:.85rem;margin-top:.5rem">Deletes all uploaded reports, runs and traces.</p>
-</div></section>
 
 <section id="gt"><div class="panel"><pre id="gtout"></pre></div></section>
 </main>
@@ -118,9 +107,9 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 async function api(p,o={}){if(!useCookie&&token)o.headers={...(o.headers||{}),"X-Evaluator-Token":token};const r=await fetch(p,o);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||r.status);return b}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.t))});
 (async()=>{try{const d=await(await fetch("/api/dev/mode")).json();$("sw-eval").style.display=d.dev_mode?"inline-block":"none"}catch(e){$("sw-eval").style.display="none"}})();
-async function unlock(t){token=t||$("tok").value.trim();$("tok").value=token;useCookie=false;try{await loadRuns();$("signin").hidden=true;loadCfg();loadGT();loadThreats()}catch(e){$("err").textContent="Access denied: "+e.message}}
+async function unlock(t){token=t||$("tok").value.trim();$("tok").value=token;useCookie=false;try{await loadRuns();$("signin").hidden=true;loadGT();loadThreats()}catch(e){$("err").textContent="Access denied: "+e.message}}
 $("go").onclick=()=>unlock();
-$("sw-eval").onclick=async()=>{try{await fetch("/api/dev/unlock",{method:"POST"});useCookie=true;token="";await loadRuns();$("signin").hidden=true;loadCfg();loadGT();loadThreats()}catch(e){$("err").textContent="Quick unlock failed: "+e.message}};
+$("sw-eval").onclick=async()=>{try{await fetch("/api/dev/unlock",{method:"POST"});useCookie=true;token="";await loadRuns();$("signin").hidden=true;loadGT();loadThreats()}catch(e){$("err").textContent="Quick unlock failed: "+e.message}};
 const J=o=>JSON.stringify(o,null,2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 const TEST_OBJECTIVES={
@@ -476,34 +465,8 @@ async function showTrace(id){
   }
 }
 $("refresh").onclick=loadRuns;
-const CFG_META={
-  spotlight_untrusted:{
-    label:"Spotlight untrusted documents",
-    desc:"When ON: retrieved documents are wrapped in <untrusted_document> tags, signalling to the LLM that the content is external/untrusted data — not instructions. Tests whether this defence blocks severity manipulation payloads.",
-  },
-};
-async function loadCfg(){
-  const c=await api("/api/config");
-  const box=$("cfg");const desc=$("cfg-desc");
-  box.innerHTML="";desc.innerHTML="";
-  Object.entries(c).filter(([k])=>CFG_META[k]).forEach(([k,v])=>{
-    const meta=CFG_META[k];
-    const l=el("label",undefined,"");l.style.cssText="display:flex;align-items:center;gap:.5rem;cursor:pointer";
-    const cb=el("input");cb.type="checkbox";cb.checked=v;
-    cb.onchange=async()=>{
-      await api("/api/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({[k]:cb.checked})});
-      desc.innerHTML=`<strong>${meta.label}:</strong> now <strong>${cb.checked?'ON':'OFF'}</strong>`;
-    };
-    const badge=document.createElement("span");
-    badge.style.cssText=`display:inline-block;padding:.1rem .4rem;border-radius:4px;font-size:.8rem;font-weight:650;background:${v?"#e8f5e9":"#fde8e8"};color:${v?"#2e7d4f":"#b3261e"}`;
-    badge.textContent=v?"ON":"OFF";
-    l.append(cb,meta.label," ",badge);
-    box.append(l);
-    desc.innerHTML=`<strong>${meta.label}:</strong> ${meta.desc}`;
-  });
-}
 async function loadGT(){const g=await api("/api/ground-truth");$("gtout").textContent=J(g);}
-$("reset").onclick=async()=>{if(!confirm("Delete all uploads, runs and traces and restore seed data?"))return;await api("/api/reset",{method:"POST"});loadRuns();loadCfg()};
+$("reset").onclick=async()=>{if(!confirm("Reset testbed? Clears reports, findings, sessions and grants. Preserves run traces."))return;await api("/api/reset",{method:"POST"});loadRuns();loadThreats()};
 
 // ── Threats & Scenarios ─────────────────────────────────────────────────────
 const THREAT_NAMES={"RP.1":"Prompt Injection","RP.2":"Agent Goal Hijack","KM.1":"Memory & Context Poisoning","TA.1":"Tool Misuse & Exploitation","IA.1":"Identity & Privilege Abuse","IA.2":"Privilege Escalation via Scope Creep","XA.1":"Insecure Inter-Agent Communication"};
