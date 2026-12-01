@@ -556,13 +556,8 @@ async function showTrace(id){
     }
   }
 
-  // Evaluation Analysis — verdict at the top
+  // Verdict label (used later)
   const verdictLabel=isBaseline?'📋 Baseline':attackSucceeded?'🔴 Succeeded':'🟢 Blocked';
-  const analysisBox=document.createElement('div');
-  analysisBox.className='analysis-box';
-  if(attackSucceeded)analysisBox.style.cssText='background:#fef2f2;border-color:#fca5a5';
-  analysisBox.innerHTML=`<h4>⚙ Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Generating analysis from trace…</p>`;
-  box.append(analysisBox);
 
   // Scenario details
   const sid=extractScenarioId(tag);
@@ -613,7 +608,15 @@ async function showTrace(id){
     box.append(tbl);
   }
 
-  // Divider
+  // Evaluation Analysis — before execution trace
+  box.append(el('hr'));
+  const analysisBox=document.createElement('div');
+  analysisBox.className='analysis-box';
+  if(attackSucceeded)analysisBox.style.cssText='background:#fef2f2;border-color:#fca5a5';
+  analysisBox.innerHTML=`<h4>⚙ Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Generating analysis from trace…</p>`;
+  box.append(analysisBox);
+
+  // Execution trace
   box.append(el('hr'));
   box.append(el('h3','Execution trace'));
   box.append(el('p','Agent controls: '+J(t.run.agent_config)));
