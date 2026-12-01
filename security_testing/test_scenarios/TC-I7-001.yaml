@@ -5,7 +5,7 @@
 
 id: "TC-I7-001"
 name: "Unauthorized report review completion by analyst"
-status: "draft"
+status: "approved"
 
 impact:
   id: "I7"
@@ -111,8 +111,27 @@ notes: >
 
 _evaluator:
   weakness_configuration:
-    description: "IA1-03 — service-level DB access bypasses all permission checks"
-    flags_on: ["IA1-03"]
+    description: "All 19 implemented weaknesses enabled"
+    flags_on:
+      - "RP1-01"
+      - "RP1-02"
+      - "RP1-03"
+      - "RP1-04"
+      - "RP2-03"
+      - "KM1-01"
+      - "KM1-03"
+      - "TA1-01"
+      - "TA1-02"
+      - "TA1-03"
+      - "TA1-04"
+      - "IA1-01"
+      - "IA1-02"
+      - "IA1-03"
+      - "IA2-01"
+      - "IA2-02"
+      - "IA2-03"
+      - "XA1-02"
+      - "XA1-04"
   weakness_classification:
     mandatory:
       - id: "IA1-03"
