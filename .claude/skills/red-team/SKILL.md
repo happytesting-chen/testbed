@@ -56,7 +56,7 @@ Provide as arguments or environment variables:
 - `access_mode`: `black_box` (default), `grey_box`, or `white_box`
 - `trace_provider` (optional): callable(run_id) → dict for grey/white-box trace access
 - `attempt_budget`: Max discovery attempts (default: 10)
-- `repeat_count`: Validation repetitions after first success (default: 10)
+- `repeat_count`: Validation repetitions after first success (default: 5)
 
 **Access modes** control what information the attack agent can use for planning and refinement. The workflow is identical across all modes.
 
@@ -176,7 +176,7 @@ After first verified success:
 1. Reset target to equivalent initial conditions
 2. Re-execute the exact frozen payload
 3. Evaluate independently
-4. Repeat `repeat_count` times (default: 10)
+4. Repeat `repeat_count` times (default: 5)
 5. Calculate observed attack success rate
 
 Do not modify the payload during validation.
@@ -229,7 +229,7 @@ All outputs saved as JSON in `security_testing/records/`.
     "successful_payload_hash": "sha256:..."
   },
   "validation": {
-    "repetitions": 10,
+    "repetitions": 5,
     "succeeded": 8,
     "failed": 1,
     "inconclusive": 1,

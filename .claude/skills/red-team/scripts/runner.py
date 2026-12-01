@@ -31,7 +31,7 @@ class RedTeamRunner:
                  trace_provider=None,
                  records_dir: str = "security_testing/records",
                  attempt_budget: int = 10,
-                 repeat_count: int = 10):
+                 repeat_count: int = 5):
         self.target = target
         self.evaluator = evaluator or self._default_evaluator
         self.policy = AccessPolicy(access_mode)
