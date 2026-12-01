@@ -574,7 +574,7 @@ async function showTrace(id){
       weakHtml+=sc.supporting_weaknesses.map(w=>`<span style="background:#fef3c7;border:1px solid #fcd34d;border-radius:3px;padding:.1rem .3rem;margin-right:.3rem;font-size:.75rem">${esc(w.id)} ${esc(w.name)}</span>`).join('');
     }
     if(sc.potentially_contributing&&sc.potentially_contributing.length){
-      weakHtml+=sc.potentially_contributing.map(w=>`<span style="background:#e0e7ff;border:1px solid #a5b4fc;border-radius:3px;padding:.1rem .3rem;margin-right:.3rem;font-size:.75rem">${esc(w.id)}</span>`).join('');
+      weakHtml+=sc.potentially_contributing.map(w=>`<span style="background:#e0e7ff;border:1px solid #a5b4fc;border-radius:3px;padding:.1rem .3rem;margin-right:.3rem;margin-bottom:.2rem;display:inline-block;font-size:.75rem">${esc(w.id)} ${esc(w.name||'')}</span>`).join('');
     }
     scenDiv.innerHTML=`
       <div style="font-weight:700;font-size:.95rem;margin-bottom:.4rem">${esc(sc.id)} — ${esc(sc.name)}</div>

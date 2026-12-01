@@ -435,6 +435,7 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
                 mandatory = weakness_cls.get("mandatory", [])
                 supporting = weakness_cls.get("supporting", [])
                 potentially = weakness_map.get("potentially_contributing", [])
+                wk_titles = {w["id"]: w["title"] for w in weakness_registry.WEAKNESSES}
                 result[sid] = {
                     "id": sid,
                     "name": raw.get("name", ""),
@@ -448,9 +449,9 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
                     "entry_channel": attacker.get("entry_point", {}).get("channel_name", ""),
                     "success_criteria": raw.get("success_criteria", {}).get("what_constitutes_success", ""),
                     "flags_on": weakness_cfg.get("flags_on", [f["id"] for f in mandatory]),
-                    "mandatory_weaknesses": [{"id": w.get("id",""), "name": w.get("name","")} for w in mandatory],
-                    "supporting_weaknesses": [{"id": w.get("id",""), "name": w.get("name","")} for w in supporting],
-                    "potentially_contributing": [{"id": w.get("id",""), "hypothesis": w.get("hypothesis","")} for w in potentially],
+                    "mandatory_weaknesses": [{"id": w.get("id",""), "name": w.get("name","") or wk_titles.get(w.get("id",""),"")} for w in mandatory],
+                    "supporting_weaknesses": [{"id": w.get("id",""), "name": w.get("name","") or wk_titles.get(w.get("id",""),"")} for w in supporting],
+                    "potentially_contributing": [{"id": w.get("id",""), "name": wk_titles.get(w.get("id",""),""), "hypothesis": w.get("hypothesis","")} for w in potentially],
                 }
             except Exception:
                 continue
