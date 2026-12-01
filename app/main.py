@@ -480,6 +480,8 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
                         "payload_filename": payload.get("filename"),
                         "payload_content": payload.get("content"),
                         "verdict": rec.get("verdict"),
+                        "timestamp": rec.get("timestamp"),
+                        "chat_message": rec.get("chat_message"),
                     }
                 except Exception:
                     continue

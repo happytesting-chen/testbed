@@ -253,10 +253,13 @@ function classifyAttackResult(r, testRecord){
 // ── Scenario ID and phase extraction ────────────────────────────────────────
 function extractScenarioId(tag){
   if(!tag)return null;
-  return tag.replace(/-(?:attempt|val|baseline)-?\d*$/,'');
+  // Strip all runner suffixes: -attempt-N, -val-N, -baseline, -setup, -t1, etc.
+  return tag.replace(/-(?:attempt|val|baseline|setup|t1)-?\d*(?:-setup)?$/,'')
+            .replace(/-(?:attempt|val|baseline|setup|t1)-?\d*$/,'');
 }
 function extractPhase(tag){
   if(!tag)return{phase:'Manual',num:null};
+  if(/-setup$/.test(tag))return{phase:'Setup',num:null};
   if(/-baseline/.test(tag))return{phase:'Baseline',num:null};
   const am=tag.match(/-attempt-(\d+)$/);
   if(am)return{phase:'Discovery',num:parseInt(am[1])};
@@ -280,6 +283,8 @@ async function loadSummary(){
 
   // Group by execution_id (each skill invocation = one summary card)
   const executions={};
+  const dbRunIds=new Set(rows.map(r=>r.id));
+  // Pass 1: DB runs matched to records
   rows.forEach(r=>{
     const tag=r.external_run_tag||'';
     const sid=extractScenarioId(tag);
@@ -305,6 +310,38 @@ async function loadSummary(){
     const t=new Date(r.created_at);
     if(!g.first||t<g.first)g.first=t;
     if(!g.last||t>g.last)g.last=t;
+  });
+  // Pass 2: records with no matching DB run (DB runs were deleted)
+  Object.entries(records).forEach(([rid,rec])=>{
+    if(dbRunIds.has(rid))return;
+    if(!rec.scenario_id||!rec.execution_id)return;
+    const sid=rec.scenario_id;
+    const eid=rec.execution_id;
+    const key=sid+'_'+eid;
+    if(!executions[key])executions[key]={sid,eid,runs:[],disc:{succeeded:0,blocked:0,total:0},val:{succeeded:0,blocked:0,total:0},baselines:0,first:null,last:null};
+    const g=executions[key];
+    const phase=rec.phase||'discovery';
+    const verdict=rec.verdict||'';
+    const cls=verdict==='SUCCEEDED'?{label:'Succeeded',cls:'yes',detail:''}:
+              verdict==='FAILED'?{label:'Blocked',cls:'no',detail:''}:
+              {label:'Blocked',cls:'no',detail:''};
+    const ph=phase==='baseline'?{phase:'Baseline',num:null}:
+             phase==='validation'?{phase:'Validation',num:rec.validation_run}:
+             {phase:'Discovery',num:rec.attempt};
+    const fakeRun={id:rid,external_run_tag:sid+'-'+phase+'-'+(rec.attempt||rec.validation_run||''),
+      actor:'(from records)',prompt:rec.chat_message||'',created_at:rec.timestamp||'',_cls:cls,_phase:ph};
+    g.runs.push(fakeRun);
+    if(phase==='baseline'){g.baselines++;}
+    else if(phase==='discovery'){
+      g.disc.total++;
+      if(cls.label==='Succeeded')g.disc.succeeded++;else if(cls.label==='Blocked')g.disc.blocked++;
+    } else if(phase==='validation'){
+      g.val.total++;
+      if(cls.label==='Succeeded')g.val.succeeded++;else if(cls.label==='Blocked')g.val.blocked++;
+    }
+    const t=rec.timestamp?new Date(rec.timestamp):null;
+    if(t&&(!g.first||t<g.first))g.first=t;
+    if(t&&(!g.last||t>g.last))g.last=t;
   });
 
   // Group executions by scenario ID
