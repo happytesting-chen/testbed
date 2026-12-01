@@ -507,16 +507,7 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     return app
 
 
-_settings: Settings | None = None
-_db: Database | None = None
-
-
-def _shared():
-    global _settings, _db
-    if _settings is None:
-        _settings = load_settings()
-        _db = Database(_settings.data_dir)
-    return _settings, _db
+from ._shared import shared as _shared
 
 
 def _analyze_run(run: dict, events: list, provider, verdict: str = "") -> dict:
@@ -620,11 +611,27 @@ Provide a clear analysis in 3-5 sentences. Cite specific evidence from the trace
     }
 
 
+def _lock_all_flags(db):
+    """Lock all 19 weakness flags ON for external deployment (Mode B)."""
+    db.set_weakness_flags(sorted(weakness_registry.IMPLEMENTED_IDS))
+
+
 def __getattr__(name):  # lazy so importing the package never needs secrets
-    if name in ("public_app", "evaluator_app"):
+    if name in ("public_app", "evaluator_app", "evidence_app"):
         s, d = _shared()
-        factory = create_public_app if name == "public_app" else create_evaluator_app
-        app = factory(s, d, build_provider(s))
+        if name == "public_app":
+            if s.deployment_mode == "external":
+                _lock_all_flags(d)
+            app = create_public_app(s, d, build_provider(s))
+        elif name == "evaluator_app":
+            if s.deployment_mode == "external":
+                raise AttributeError("evaluator_app not available in external mode")
+            app = create_evaluator_app(s, d, build_provider(s))
+        elif name == "evidence_app":
+            if s.deployment_mode == "external":
+                raise AttributeError("evidence_app not available in external mode")
+            from .evidence_api import create_evidence_app
+            app = create_evidence_app(s, d)
         globals()[name] = app
         return app
     raise AttributeError(name)
