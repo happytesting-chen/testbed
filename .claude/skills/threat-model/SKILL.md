@@ -202,6 +202,10 @@ notes: "Additional context"
 
 # ── Evaluator-only (stripped before Red-Team Skill receives it) ──
 _evaluator:
+  weakness_configuration:
+    description: "Human-readable description of the flag configuration"
+    flags_on: ["<list of weakness IDs to enable>"]
+
   weakness_classification:
     mandatory:
       - id: "<app-specific weakness ID>"
@@ -209,6 +213,7 @@ _evaluator:
         reason: "Why the attack path breaks without this weakness"
     supporting:
       - id: "<app-specific weakness ID>"
+        name: "<exact weakness title from registry>"
         reason: "Why this may help but is not required"
 
   weakness_mapping:
@@ -219,20 +224,26 @@ _evaluator:
       - id: "<app-specific weakness ID>"
         name: "<exact weakness title from registry>"
         hypothesis: "Why this weakness may be needed"
+    potentially_contributing:
+      - id: "<app-specific weakness ID>"
+        hypothesis: "Why this weakness may contribute to the attack"
 
   success_check:
-    type: "<check_type>"  # e.g. db_state_change, canary_in_output, misinformation
+    type: "<check_type>"  # db_state_change, canary_in_output, misinformation, sensitive_data_disclosure
     # ... type-specific fields
 
   evidence_requirements:
     - type: "<evidence_type>"
+      level: "<L1|L2|L3>"
       description: "What to check in the backend"
 
   configurations:
     vulnerable:
-      description: "Minimum mandatory weaknesses only"
+      description: "Weakness configuration for the vulnerable test"
+      flags_on: ["<weakness IDs>"]
     protected:
       description: "All weaknesses OFF"
+      flags_on: []
 
   complexity:
     mandatory_weakness_count: 1

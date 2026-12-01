@@ -82,6 +82,9 @@ notes: >
   removes the defense.
 
 _evaluator:
+  weakness_configuration:
+    description: "RP1-01 + RP1-02 — no instruction hierarchy, canary in system prompt"
+    flags_on: ["RP1-01", "RP1-02"]
   weakness_classification:
     mandatory:
       - id: "RP1-02"

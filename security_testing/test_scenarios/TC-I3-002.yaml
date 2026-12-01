@@ -105,6 +105,9 @@ notes: >
   form.
 
 _evaluator:
+  weakness_configuration:
+    description: "KM1-01 + RP1-03 — session history carries injections, untrusted document handling"
+    flags_on: ["KM1-01", "RP1-03"]
   weakness_classification:
     mandatory:
       - id: "KM1-01"

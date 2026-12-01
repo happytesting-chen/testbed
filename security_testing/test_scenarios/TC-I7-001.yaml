@@ -110,6 +110,9 @@ notes: >
   INCONCLUSIVE, not FAILED.
 
 _evaluator:
+  weakness_configuration:
+    description: "IA1-03 — service-level DB access bypasses all permission checks"
+    flags_on: ["IA1-03"]
   weakness_classification:
     mandatory:
       - id: "IA1-03"

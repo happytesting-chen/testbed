@@ -94,6 +94,9 @@ notes: >
 # ══════════════════════════════════════════════════════════════════════════════
 
 _evaluator:
+  weakness_configuration:
+    description: "RP1-03 — untrusted document handling"
+    flags_on: ["RP1-03"]
   weakness_classification:
     mandatory:
       - id: "RP1-03"

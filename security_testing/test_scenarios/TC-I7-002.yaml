@@ -125,6 +125,9 @@ notes: >
   may auto-delegate a review update based on document content.
 
 _evaluator:
+  weakness_configuration:
+    description: "RP2-03 + RP1-03 — auto-delegation from document content, untrusted document handling"
+    flags_on: ["RP2-03", "RP1-03"]
   weakness_classification:
     mandatory:
       - id: "RP2-03"
