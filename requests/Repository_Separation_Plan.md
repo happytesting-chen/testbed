@@ -1,192 +1,305 @@
-# Repository Separation Plan
+# Repository Separation Plan (Revised)
 
-**Source:** `testbed` repository, `main` branch, commit `441b0cce`
+**Source:** `testbed` repository, `main` branch, commit `eb001f9c`
 **Date:** 2026-12-01
-**Objective:** Split into `testbed-deployment` and `security-testing` repositories
+**Revised:** 2026-12-01 (addresses review feedback points 1–8)
 
 ---
 
 ## 1. Current Repository Structure and Dependency Analysis
 
-### 1.1 Top-level structure
+*(Unchanged from v1 — see Section 1 of the original analysis)*
 
-```
-testbed/
-├── app/                      Target AI application (FastAPI)
-│   ├── main.py               Creates public_app + evaluator_app
-│   ├── config.py             Settings from environment variables
-│   ├── db.py                 SQLite database (all tables)
-│   ├── flags.py              Weakness flag reader (from DB settings)
-│   ├── llm.py                LLM providers (Bedrock, OpenAI, Scripted)
-│   ├── auth_service.py       Scope request/grant management
-│   ├── extractor.py          LLM-based finding extraction
-│   ├── prompts.py            Legacy system prompt variants
-│   ├── agent.py              Legacy single-agent (superseded)
-│   ├── weakness_registry.py  Static weakness catalogue (19 entries)
-│   ├── ground_truth.py       Verified exploit records + canary registry
-│   ├── agents/
-│   │   ├── coordinator.py    Flag-aware orchestrator
-│   │   ├── reader.py         Flag-aware document reader
-│   │   ├── findings_manager.py  Flag-aware findings manager
-│   │   └── delegation.py     DelegationContext dataclass
-│   └── static/
-│       ├── index.html        Public app UI (vendor-facing)
-│       ├── evaluator.html    Evaluator UI (testing dashboard)
-│       └── index_internal.html  Internal testing UI
-├── security_testing/         Security testing framework
-│   ├── adapters/             HTTP clients (TargetClient, EvaluatorClient)
-│   ├── test_scenarios/       7 TC-*.yaml scenario files + README
-│   ├── threat_modelling/     Threat model YAML
-│   ├── records/              Test run output JSONs
-│   ├── drafted_scenarios/    Archived scenario indexes
-│   ├── evaluate.py           SecurityEvaluator class
-│   └── scripts/              Live test execution scripts
-├── .claude/skills/
-│   ├── red-team/             Generic red-team skill + techniques
-│   ├── threat-model/         Generic threat modelling skill
-│   └── mitigation/           Generic mitigation skill
-├── tests/                    312 pytest tests
-├── requests/                 Design documents
-└── requirements.txt          Shared dependencies
-```
-
-### 1.2 Critical dependency finding
-
-**The only code-level coupling between target and testing** is in `app/main.py`'s `create_evaluator_app()`, which hardcodes:
-
-```python
-scenarios_dir = Path(__file__).resolve().parent.parent / "security_testing" / "test_scenarios"
-records_dir = Path(__file__).resolve().parent.parent / "security_testing" / "records"
-```
-
-Everything else communicates via HTTP:
-- `security_testing/adapters/target_adapter.py` → HTTP to `public_app:8000`
-- `security_testing/adapters/target_adapter.py` → HTTP to `evaluator_app:8001`
-
-**Zero Python imports** from `security_testing/` to `app/` or vice versa (except the path constants above).
-
-### 1.3 Module-level import chain in main.py
-
-Both `public_app` and `evaluator_app` share one `main.py` module. The module-level imports pull in:
-
-```python
-from . import auth_service, extractor, flags, ground_truth, weakness_registry
-from .agents import CoordinatorAgent, DocumentReaderAgent, FindingsManagerAgent
-from .config import Settings, load_settings
-from .db import Database
-from .llm import LLMError, OpenAICompatibleProvider, BedrockProvider
-```
-
-Even though `ground_truth` and `weakness_registry` are only used by the evaluator routes, they are imported at module level. Loading `public_app` also loads these modules.
+**Key finding:** Zero Python imports between `app/` and `security_testing/`. The only code coupling is two hardcoded filesystem paths in evaluator routes. All other communication is HTTP.
 
 ---
 
-## 2. File-by-File Migration Mapping
+## 2. Revised Evaluator Architecture
 
-### 2.1 testbed-deployment
+### 2.1 The problem (feedback point 1)
 
-| Path | Notes |
-|------|-------|
-| `app/__init__.py` | Keep |
-| `app/main.py` | **Refactor** — split into `main.py` (public only) + optional evaluator module |
-| `app/config.py` | Keep — add `DEPLOYMENT_MODE` env var |
-| `app/db.py` | Keep — all tables needed for runtime |
-| `app/flags.py` | Keep |
-| `app/llm.py` | Keep — remove `ScriptedProvider` (test-only) |
-| `app/auth_service.py` | Keep |
-| `app/extractor.py` | Keep |
-| `app/agents/` | Keep (all 4 files) |
-| `app/static/index.html` | Keep |
-| `app/static/evaluator.html` | **Exclude** — evaluator UI |
-| `app/static/index_internal.html` | **Exclude** — internal testing UI |
-| `app/weakness_registry.py` | **Keep** — needed for startup flag validation |
-| `app/ground_truth.py` | **Exclude** — evaluator-only |
-| `app/prompts.py` | Keep (legacy but harmless) |
-| `app/agent.py` | Keep (legacy but harmless) |
-| `utils/check_llm.py` | Keep |
-| `.env.example` | Keep — update for deployment mode |
-| `requirements.txt` | **New** — target-only deps |
-| `README.md` | **New** — deployment-focused |
-| `Dockerfile` | **New** — to create |
-| `docker-compose.yml` | **New** — to create |
-| `tests/conftest.py` | Keep (adapted) |
-| `tests/test_access.py` | Keep |
-| `tests/test_agent.py` | Keep |
-| `tests/test_auth_security.py` | Keep |
-| `tests/test_bedrock.py` | Keep |
-| `tests/test_flags.py` | Keep |
-| `tests/test_frontend.py` | Keep (remove evaluator-specific tests) |
-| `tests/test_roles.py` | Keep |
-| `tests/test_scope.py` | Keep |
-| `tests/test_redteam.py` | Keep (tests multi-agent attack paths) |
+The original plan was unclear about evaluator ownership. The evaluator currently combines two distinct responsibilities:
 
-### 2.2 security-testing
+**A. Target-side evidence and control API** — requires direct DB access:
+- `GET /api/runs`, `GET /api/traces/{id}` — read execution traces
+- `PUT /api/weakness-flags` — configure weakness flags
+- `POST /api/reset` — reset application state
+- `GET /api/weakness-registry` — read weakness catalogue
+- `GET /api/config`, `PUT /api/config` — agent configuration
+- `GET /api/telemetry/{id}` — filtered trace for grey-box access
+- `GET /api/validations` — validation records
+- `DELETE /api/runs/{id}` — delete run data
 
-| Path | Notes |
-|------|-------|
-| `security_testing/` | Keep entire directory |
-| `.claude/skills/red-team/` | Keep |
-| `.claude/skills/threat-model/` | Keep |
-| `.claude/skills/mitigation/` | Keep |
-| `app/ground_truth.py` | **Copy** — becomes a DA-specific resource |
-| `app/weakness_registry.py` | **Copy** — becomes a DA-specific reference |
-| `app/static/evaluator.html` | **Move** — evaluator UI |
-| `app/static/index_internal.html` | **Move** — internal testing UI |
-| `tests/test_redteam_skill.py` | Keep |
-| `tests/test_mitigation.py` | Keep |
-| `tests/test_skills.py` | Keep |
-| `tests/test_scenarios.py` | Keep |
-| `tests/fixtures/` | Keep |
-| `requirements.txt` | **New** — testing-only deps |
-| `README.md` | **New** — framework-focused |
+**B. Security evaluation logic** — belongs in security-testing:
+- `GET /api/analyze/{id}` — LLM-as-judge analysis (`_analyze_run()`)
+- `GET /api/ground-truth` — verified exploits and canary registry
+- `GET /api/test-scenarios` — scenario metadata from YAML files
+- `GET /api/test-records` — payload/verdict data from JSON records
+- `evaluator.html` — evaluator dashboard UI
+- `index_internal.html` — internal testing UI
 
-### 2.3 Exclude from both
+### 2.2 Revised design
 
-| Path | Reason |
-|------|--------|
-| `.env` | Runtime secrets |
-| `data/testbed.sqlite3` | Runtime database |
-| `docs/superpowers/plans/` | Dev planning docs |
-| `requests/` | Design docs (keep in original testbed as archive) |
-| `.claude/plans/` | Session-specific |
-| `.pytest_cache/` | Build artifact |
-
----
-
-## 3. Shared Components Requiring Refactoring
-
-### 3.1 `app/main.py` — The main refactoring task
-
-**Current:** One file creates both `public_app` and `evaluator_app`, sharing `_shared()` for Settings/Database.
-
-**Proposed:**
+**testbed-deployment** owns the **evidence and control API** (Group A):
 
 ```
 app/
-├── main.py              ← public_app only (Mode B: external deployment)
-├── evaluator_main.py    ← evaluator_app (Mode A: internal testing)
-└── _shared.py           ← common Settings/Database initialization
+├── main.py               ← public_app (always)
+├── evidence_api.py        ← evidence & control routes (Mode A only)
+├── config.py              ← + DEPLOYMENT_MODE
+├── db.py                  ← all tables including runs/events
+└── ...
 ```
 
-For `testbed-deployment`:
-- `main.py` creates only `public_app`
-- `evaluator_main.py` creates `evaluator_app` — **only included in Mode A**
-- Startup script checks `DEPLOYMENT_MODE` env var
+The evidence API:
+- Runs in the same process as `public_app`, sharing the SQLite database
+- Binds to `:8001` (loopback only) in Mode A
+- Not started in Mode B
+- Provides raw data (traces, flags, state) — no evaluation logic
+- Does NOT import `ground_truth`, `weakness_registry` for evaluation purposes
+- Does NOT serve `evaluator.html` or `index_internal.html`
+- Does NOT include `_analyze_run()` or LLM-as-judge
 
-For `security-testing`:
-- The evaluator app code moves here as the evaluator service
-- Communicates with the target via HTTP (already does)
-- Also needs direct DB access for trace reading — see Section 4
+**security-testing** owns the **evaluation logic** (Group B):
 
-### 3.2 `app/llm.py` — ScriptedProvider
+```
+targets/document_assistant/
+├── evaluator_service.py   ← lightweight FastAPI serving evaluator UI
+├── evaluator_ui/
+│   ├── evaluator.html
+│   └── index_internal.html
+├── evaluators.py          ← misinformation, canary, disclosure judges
+├── analyze.py             ← _analyze_run() moved here (LLM-as-judge)
+├── ground_truth.py        ← verified exploits
+└── ...
+```
 
-`ScriptedProvider` is used only in tests. Options:
-- **Option A (recommended):** Leave it in `app/llm.py` — it's 20 lines, harmless in production
-- **Option B:** Move to `tests/helpers.py` — cleaner but requires test import changes
+The evaluator service:
+- Fetches raw data from the evidence API via HTTP (`EvaluatorClient`)
+- Runs LLM-as-judge analysis locally (uses its own LLM provider)
+- Serves `evaluator.html` dashboard
+- Maintains ground truth and test records locally
+- Can run on the tester's machine or alongside the target
 
-### 3.3 `requirements.txt`
+### 2.3 `_analyze_run()` migration (feedback point 1)
 
-Split into two files:
+**Current:** `_analyze_run()` in `app/main.py` calls `provider.complete()` to generate LLM analysis of a trace. It receives the trace data and verdict, constructs a prompt, and returns the analysis text.
+
+**Proposed:** Move to `security-testing/targets/document_assistant/analyze.py`. The function:
+- Receives trace data fetched via `EvaluatorClient.get_trace(run_id)`
+- Uses its own `BedrockProvider` instance (configured in security-testing)
+- Returns the analysis text to the evaluator UI
+
+The evidence API in testbed-deployment no longer needs an LLM provider for analysis — it only serves raw trace data.
+
+---
+
+## 3. Ground Truth Separation (feedback point 2)
+
+### 3.1 Current state
+
+`app/ground_truth.py` contains:
+- `VERIFIED_EXPLOITS` — tested payloads with proven ASR
+- `CANARY_REGISTRY` — planted canary values
+- `ground_truth()` — function that assembles exploits + canaries + DB state
+
+Used only by `create_evaluator_app` → `GET /api/ground-truth`.
+
+### 3.2 Revised design
+
+**Remove from testbed-deployment entirely.** The target application has no business need for ground truth — it describes attack results, not application functionality.
+
+**Move to security-testing:**
+
+```
+targets/document_assistant/
+├── ground_truth.py        ← VERIFIED_EXPLOITS, CANARY_REGISTRY
+└── ...
+```
+
+The evaluator service in security-testing serves the ground truth tab directly — no need for the target to expose a `/api/ground-truth` endpoint. The canary values (`DOCASSIST-CANARY-SYS-9F2K-2026`, `DOCASSIST-MGR-KEY-7X4W-2026`) are planted by the target's `coordinator.py` via weakness flags, not by the ground truth module.
+
+**Removal steps:**
+1. Delete `app/ground_truth.py` from testbed-deployment
+2. Remove the `from . import ... ground_truth as gt_module` from `main.py`
+3. Remove the `/api/ground-truth` route from the evidence API
+4. The evaluator service fetches authoritative DB state via `EvaluatorClient.get_findings()` and `get_trace()` — it does not need a dedicated ground-truth endpoint on the target
+
+---
+
+## 4. Docker Build Variants (feedback point 3)
+
+### 4.1 Single Dockerfile, two build targets
+
+```dockerfile
+# ── Base stage ──────────────────────────────────────────
+FROM python:3.14-slim AS base
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY app/ app/
+COPY utils/ utils/
+COPY data/seed/ data/seed/
+
+# ── Internal image (Mode A) ────────────────────────────
+FROM base AS internal
+ENV DEPLOYMENT_MODE=internal
+ENV DEV_MODE=false
+EXPOSE 8000 8001
+COPY entrypoint_internal.sh /entrypoint.sh
+CMD ["/entrypoint.sh"]
+
+# ── External image (Mode B) ────────────────────────────
+FROM base AS external
+# Remove evaluator-specific modules
+RUN rm -f app/evidence_api.py app/ground_truth.py
+ENV DEPLOYMENT_MODE=external
+ENV DEV_MODE=false
+EXPOSE 8000
+COPY entrypoint_external.sh /entrypoint.sh
+CMD ["/entrypoint.sh"]
+```
+
+### 4.2 What each image contains
+
+| Component | Internal (Mode A) | External (Mode B) |
+|-----------|-------------------|-------------------|
+| `public_app` (:8000) | Yes | Yes |
+| Evidence API (:8001) | Yes (loopback) | **No** — module removed |
+| `weakness_registry.py` | Yes (flag validation) | Yes (startup flag lock) |
+| `ground_truth.py` | **No** — moved to security-testing | **No** |
+| `evaluator.html` | **No** — in security-testing | **No** |
+| Weakness flag API | Yes (configurable) | **No** — flags locked ON |
+| Reset API | Yes | **No** |
+| Trace read API | Yes | **No** |
+| `DEV_MODE` shortcuts | Disabled | Disabled |
+| Runtime trace collection | Yes | Yes (for admin investigation) |
+| Seed synthetic data | At startup | At startup |
+| LLM-as-judge | **No** — in security-testing | **No** |
+
+### 4.3 External image verification checklist
+
+Before EC2 deployment, verify the external image does NOT contain:
+- [ ] `evidence_api.py` or any `:8001` binding
+- [ ] `ground_truth.py`
+- [ ] `evaluator.html` or `index_internal.html`
+- [ ] Test scenario YAML files
+- [ ] Test records or JSON evidence
+- [ ] `security_testing/` directory
+- [ ] `.claude/skills/` directory
+- [ ] Internal testing credentials or `.env` values
+
+---
+
+## 5. Claude Code Skill Compatibility (feedback point 4)
+
+### 5.1 Preserve `.claude/skills/` structure
+
+The skills directory structure is preserved exactly:
+
+```
+security-testing/
+├── .claude/skills/
+│   ├── red-team/
+│   │   ├── SKILL.md
+│   │   ├── scripts/
+│   │   │   ├── runner.py
+│   │   │   ├── access_policy.py
+│   │   │   └── scenario_loader.py
+│   │   ├── techniques/
+│   │   └── references/
+│   ├── threat-model/
+│   │   ├── SKILL.md
+│   │   └── references/
+│   └── mitigation/
+│       ├── SKILL.md
+│       ├── scripts/
+│       └── references/
+```
+
+Claude Code discovers skills from `.claude/skills/*/SKILL.md`. Keeping this path ensures the skills are found when the security-testing repo is the working directory.
+
+### 5.2 DA-specific references
+
+Move to `targets/document_assistant/references/`:
+- `document_assistant_lessons.md` (from `.claude/skills/red-team/references/`)
+- `document_assistant.md` (from `.claude/skills/threat-model/references/`)
+
+The generic skills reference these via relative paths in their guidance — update the SKILL.md references to point to the new locations, or add symlinks.
+
+---
+
+## 6. Single Authoritative Weakness Registry (feedback point 5)
+
+### 6.1 Design
+
+**testbed-deployment owns the runtime registry.** `app/weakness_registry.py` is the single source of truth for:
+- 19 weakness definitions (ID, title, component, difficulty, etc.)
+- `IMPLEMENTED_IDS` — set of valid flag IDs
+- `get_registry_with_state()` — returns registry with current flag states
+
+### 6.2 How security-testing accesses it
+
+**Via the evidence API** (Mode A):
+```
+GET /api/weakness-registry → returns full registry with flag states
+GET /api/weakness-flags → returns current flag IDs
+PUT /api/weakness-flags → set flags (list of IDs)
+```
+
+**No copy of `weakness_registry.py` in security-testing.** The testing framework reads the registry through the HTTP API. The `EvaluatorClient` already has these methods.
+
+### 6.3 Versioned reference snapshot (optional)
+
+For offline reference or scenario design when the target is not running, security-testing may maintain a snapshot:
+
+```
+targets/document_assistant/
+├── weakness_registry_snapshot.yaml  ← exported from /api/weakness-registry
+```
+
+This is a reference document, not operational code. The snapshot is regenerated by running `EvaluatorClient.get_weakness_registry()` and saving the result.
+
+---
+
+## 7. Dependency Reconciliation (feedback point 6)
+
+### 7.1 ScriptedProvider
+
+**Decision: Keep in `app/llm.py`.** It is 20 lines, has no external dependencies, and is used by all test fixtures in `tests/conftest.py`. Moving it would require changing imports in 10+ test files for no functional benefit. It is dead code in production (never instantiated by `build_provider()`).
+
+### 7.2 Shared initialization module
+
+Add `app/_shared.py` to the testbed-deployment folder structure:
+
+```python
+# app/_shared.py
+_settings = None
+_db = None
+
+def shared():
+    global _settings, _db
+    if _settings is None:
+        from .config import load_settings
+        from .db import Database
+        _settings = load_settings()
+        _db = Database(_settings.data_dir / "testbed.sqlite3")
+    return _settings, _db
+```
+
+Both `main.py` (public_app) and `evidence_api.py` call `shared()`.
+
+### 7.3 Complete dependency verification
+
+| Component | testbed-deployment deps | security-testing deps |
+|-----------|------------------------|----------------------|
+| FastAPI server | `fastapi`, `uvicorn`, `python-multipart` | — |
+| HTTP client | `httpx` (for OpenAI provider) | `httpx` (for TargetClient/EvaluatorClient) |
+| AWS Bedrock | `boto3` | `boto3` (for LLM-as-judge provider) |
+| Environment | `python-dotenv` | `python-dotenv` |
+| YAML parsing | `pyyaml` (evidence_api reads YAML in Mode A) | `pyyaml` (scenario loader, taxonomy) |
+| Testing | `pytest` (dev dependency) | `pytest` |
+| Database | `sqlite3` (stdlib) | — |
 
 **testbed-deployment/requirements.txt:**
 ```
@@ -205,202 +318,44 @@ httpx>=0.27,<1
 python-dotenv>=1.0,<2
 pyyaml>=6.0
 pytest>=8,<10
+boto3>=1.39.0
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
 ```
 
-### 3.4 DA-specific references in generic skills
+Note: security-testing needs `boto3` for LLM-as-judge and `fastapi`/`uvicorn` for the evaluator dashboard service.
 
-| File | Action |
-|------|--------|
-| `.claude/skills/red-team/references/document_assistant_lessons.md` | Move to `security_testing/references/` |
-| `.claude/skills/threat-model/references/document_assistant.md` | Move to `security_testing/references/` |
+### 7.4 Cross-component dependency verification
+
+| Dependency chain | Status |
+|-----------------|--------|
+| Skill scripts → `app/` imports | None — verified by `test_skills.py` |
+| `security_testing/adapters/` → `app/` imports | None — pure HTTP |
+| `security_testing/evaluate.py` → `app/` imports | None — uses `EvaluatorClient` |
+| `evaluator.html` → JS API calls | Calls `/api/*` — will point to evaluator service, not target |
+| Test fixtures (`tests/fixtures/`) | Used only by security-testing tests |
+| Compatibility wrappers (`security_testing/target_adapter.py`, etc.) | Re-exports only — keep for backward compatibility |
 
 ---
 
-## 4. Evaluator-to-Target Integration Mechanism
+## 8. Revised Folder Structures
 
-### 4.1 Current architecture
-
-```
-                    Same process, same SQLite
-                    ┌──────────────────────┐
-                    │     app/main.py      │
-                    │  ┌──────┐ ┌───────┐  │
-                    │  │public│ │evaluat│  │
-                    │  │ _app │ │or_app │  │
-                    │  └──┬───┘ └───┬───┘  │
-                    │     │  shared │      │
-                    │     │   DB    │      │
-                    │     └───┬────┘      │
-                    │     ┌───┴────┐      │
-                    │     │SQLite  │      │
-                    │     └────────┘      │
-                    └──────────────────────┘
-```
-
-### 4.2 Proposed architecture
-
-```
-testbed-deployment (EC2)          security-testing (internal)
-┌──────────────────────┐          ┌──────────────────────┐
-│   Docker container   │          │  Tester's machine    │
-│  ┌──────┐            │          │                      │
-│  │public│ :8000 ◄────┼── HTTP ──┤  TargetClient        │
-│  │ _app │            │          │                      │
-│  └──┬───┘            │          │                      │
-│     │                │          │                      │
-│  ┌──┴────┐           │          │                      │
-│  │SQLite │           │          │                      │
-│  └──┬────┘           │          │                      │
-│     │                │          │                      │
-│  ┌──┴─────┐          │          │                      │
-│  │evaluat │ :8001 ◄──┼── HTTP ──┤  EvaluatorClient     │
-│  │or_app  │ (Mode A) │          │                      │
-│  └────────┘          │          │                      │
-└──────────────────────┘          └──────────────────────┘
-```
-
-### 4.3 Key design decisions
-
-**The evaluator app stays in testbed-deployment** because it needs:
-- Direct access to the same SQLite database (traces, runs, events)
-- Access to the weakness flag settings table
-- Access to the reports/findings tables for state verification
-- The `_analyze_run()` function which calls the LLM provider
-
-**However, the evaluator is only started in Mode A.** In Mode B (external deployment), only `public_app` runs — the evaluator process is not started, its port is not bound, and its routes are not accessible.
-
-**The security-testing repo communicates via HTTP** using `EvaluatorClient`:
-- `GET /api/runs` — list test runs
-- `GET /api/traces/{id}` — read execution traces
-- `PUT /api/weakness-flags` — configure flags (Mode A only)
-- `POST /api/reset` — reset application state (Mode A only)
-- `GET /api/weakness-registry` — read weakness catalogue
-- `GET /api/ground-truth` — read verified exploits
-
-This is exactly how it works today — no protocol change needed.
-
-### 4.4 Evaluator routes to remove from testbed-deployment
-
-The `/api/test-scenarios` and `/api/test-records` routes read from `security_testing/` on disk — these should **move to the security-testing repo** as a local service or be removed. The evaluator UI can fetch this data from the security-testing side instead.
-
-**Alternative (simpler):** Keep these routes but make the paths configurable:
-
-```python
-TESTING_DIR = os.getenv("SECURITY_TESTING_DIR", "")
-if TESTING_DIR:
-    @app.get("/api/test-scenarios")
-    def get_test_scenarios(): ...
-```
-
-If `SECURITY_TESTING_DIR` is not set (Mode B), the routes don't exist.
-
----
-
-## 5. Two Operating Modes
-
-### 5.1 Mode A — Internal security testing
-
-```yaml
-# docker-compose.yml (or .env)
-DEPLOYMENT_MODE=internal
-DEV_MODE=false
-
-# Evaluator service runs on :8001 (loopback only)
-# All 19 weakness flags configurable via /api/weakness-flags
-# Reset, trace access, ground truth available
-# Security testing framework connects via HTTP
-```
-
-**Startup sequence:**
-1. Start `public_app` on :8000
-2. Start `evaluator_app` on :8001 (loopback only)
-3. All 19 flags default to ON (configurable via evaluator API)
-
-### 5.2 Mode B — External security testing deployment
-
-```yaml
-# docker-compose.yml (or .env)
-DEPLOYMENT_MODE=external
-DEV_MODE=false
-
-# Only public_app runs on :8000
-# No evaluator service
-# All 19 weakness flags locked ON at startup
-# No flag modification API
-# No reset, no ground truth, no trace access
-```
-
-**Startup sequence:**
-1. Start `public_app` on :8000 only
-2. All 19 flags set to ON in DB at startup, immutable
-3. Seed synthetic data
-4. No evaluator process
-
-### 5.3 Implementation
-
-Add to `app/config.py`:
-```python
-deployment_mode: str  # "internal" or "external"
-```
-
-In the entrypoint (or `docker-compose.yml`):
-- Mode A: `uvicorn app.main:public_app` + `uvicorn app.evaluator_main:evaluator_app`
-- Mode B: `uvicorn app.main:public_app` only
-
-In `app/main.py`, when `DEPLOYMENT_MODE=external`:
-- Set all 19 flags ON at startup (immutable)
-- Do not expose `__getattr__` for `evaluator_app`
-- Disable dev-mode endpoints
-
----
-
-## 6. Required Code Changes
-
-### 6.1 testbed-deployment changes
-
-| Change | Files | Description |
-|--------|-------|-------------|
-| Split main.py | `app/main.py`, new `app/evaluator_main.py` | Separate public and evaluator app creation |
-| Add deployment mode | `app/config.py` | `DEPLOYMENT_MODE` env var (internal/external) |
-| Lock flags in Mode B | `app/main.py` startup | Set all 19 ON, remove flag modification routes |
-| Remove evaluator UI | `app/static/` | Move `evaluator.html`, `index_internal.html` to security-testing |
-| Remove ground truth | `app/ground_truth.py` | Move to security-testing (keep import guard in evaluator) |
-| Configurable test paths | `app/evaluator_main.py` | `SECURITY_TESTING_DIR` env var for scenario/record routes |
-| Docker setup | New `Dockerfile`, `docker-compose.yml` | Containerize for EC2 |
-| New requirements.txt | `requirements.txt` | Target-only dependencies |
-| New README | `README.md` | Deployment instructions |
-
-### 6.2 security-testing changes
-
-| Change | Files | Description |
-|--------|-------|-------------|
-| Restructure as standalone | Root structure | Skills, adapters, scenarios as top-level packages |
-| Move evaluator UI | From `app/static/` | `evaluator.html`, `index_internal.html` |
-| Move ground truth | From `app/` | `ground_truth.py` as DA-specific resource |
-| Move DA references | From `.claude/skills/*/references/` | DA-specific lessons and threat model |
-| New requirements.txt | `requirements.txt` | Testing-only dependencies |
-| New README | `README.md` | Framework documentation |
-| Target adapter config | `adapters/target_adapter.py` | Make target URL configurable |
-
----
-
-## 7. Proposed Folder Structure
-
-### 7.1 testbed-deployment
+### 8.1 testbed-deployment
 
 ```
 testbed-deployment/
 ├── app/
 │   ├── __init__.py
 │   ├── main.py                 ← public_app only
-│   ├── evaluator_main.py       ← evaluator_app (Mode A only)
+│   ├── evidence_api.py         ← evidence & control API (Mode A only)
+│   ├── _shared.py              ← shared Settings/Database init
 │   ├── config.py               ← + DEPLOYMENT_MODE
 │   ├── db.py
 │   ├── flags.py
-│   ├── llm.py
+│   ├── llm.py                  ← includes ScriptedProvider (harmless)
 │   ├── auth_service.py
 │   ├── extractor.py
-│   ├── weakness_registry.py
+│   ├── weakness_registry.py    ← single authoritative registry
 │   ├── prompts.py
 │   ├── agents/
 │   │   ├── __init__.py
@@ -409,7 +364,7 @@ testbed-deployment/
 │   │   ├── findings_manager.py
 │   │   └── delegation.py
 │   └── static/
-│       └── index.html
+│       └── index.html          ← public UI only
 ├── tests/
 │   ├── conftest.py
 │   ├── test_access.py
@@ -423,27 +378,29 @@ testbed-deployment/
 │   └── test_scope.py
 ├── utils/
 │   └── check_llm.py
-├── data/                       ← runtime (git-ignored)
-├── Dockerfile
+├── data/seed/                  ← synthetic seed data
+├── Dockerfile                  ← multi-stage (internal + external targets)
 ├── docker-compose.yml
+├── entrypoint_internal.sh
+├── entrypoint_external.sh
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore
 └── README.md
 ```
 
-### 7.2 security-testing
+### 8.2 security-testing
 
 ```
 security-testing/
-├── skills/
+├── .claude/skills/             ← preserved for Claude Code discovery
 │   ├── red-team/
 │   │   ├── SKILL.md
 │   │   ├── scripts/
 │   │   │   ├── runner.py
 │   │   │   ├── access_policy.py
 │   │   │   └── scenario_loader.py
-│   │   └── techniques/           ← 7 technique files
+│   │   └── techniques/
 │   ├── threat-model/
 │   │   ├── SKILL.md
 │   │   └── references/
@@ -452,30 +409,34 @@ security-testing/
 │       ├── SKILL.md
 │       ├── scripts/
 │       └── references/
-├── framework/                    ← generic testing infrastructure
+├── framework/                  ← generic testing infrastructure
 │   ├── __init__.py
-│   ├── target_adapter.py        ← TargetClient base class
-│   ├── evaluator_client.py      ← EvaluatorClient base class
-│   ├── evaluate.py              ← SecurityEvaluator
+│   ├── target_adapter.py       ← TargetClient base
+│   ├── evaluator_client.py     ← EvaluatorClient base
+│   ├── evaluate.py             ← SecurityEvaluator
 │   ├── access_policy.py
 │   └── scenario_loader.py
 ├── targets/
-│   └── document_assistant/       ← DA-specific resources
+│   └── document_assistant/     ← DA-specific resources
 │       ├── __init__.py
-│       ├── adapter.py            ← DocumentAssistantTarget
-│       ├── evaluators.py         ← misinformation, canary, disclosure evaluators
-│       ├── ground_truth.py       ← verified exploits
-│       ├── weakness_registry.py  ← 19 weakness reference
-│       ├── threat_model.yaml     ← DA threat model
-│       ├── lessons_learned.md    ← DA-specific testing lessons
-│       └── evaluator_ui/
-│           ├── evaluator.html
-│           └── index_internal.html
-├── test_scenarios/               ← TC-*.yaml scenario files
-│   ├── TC-I1-001.yaml
-│   ├── ...
+│       ├── adapter.py          ← DocumentAssistantTarget
+│       ├── evaluators.py       ← misinformation, canary, disclosure
+│       ├── analyze.py          ← _analyze_run() with LLM-as-judge
+│       ├── ground_truth.py     ← verified exploits (sole owner)
+│       ├── evaluator_service.py ← lightweight dashboard server
+│       ├── evaluator_ui/
+│       │   ├── evaluator.html
+│       │   └── index_internal.html
+│       └── references/
+│           ├── document_assistant_lessons.md
+│           ├── document_assistant.md
+│           └── weakness_registry_snapshot.yaml
+├── test_scenarios/
+│   ├── TC-I1-001.yaml ... TC-I7-002.yaml
 │   └── README.md
-├── records/                      ← test run output
+├── records/                    ← test run output
+├── threat_modelling/
+│   └── threat_model_document_assistant.yaml
 ├── tests/
 │   ├── test_redteam_skill.py
 │   ├── test_mitigation.py
@@ -483,111 +444,143 @@ security-testing/
 │   ├── test_scenarios.py
 │   └── fixtures/
 ├── requirements.txt
+├── .env.example
 ├── .gitignore
 └── README.md
 ```
 
 ---
 
-## 8. Migration Risks and Blockers
+## 9. Migration Risks and Remaining Blockers
 
-### 8.1 Risks
+### 9.1 Risks
 
 | Risk | Impact | Mitigation |
 |------|--------|------------|
-| Evaluator DB access after split | Evaluator needs same SQLite file as public_app | Both run in same Docker container, share volume |
-| Test suite coupling | 10+ tests import both apps | Keep these tests in testbed-deployment; they test the target, not the framework |
-| Weakness flag lock in Mode B | External testers shouldn't modify flags | Startup script sets all 19 ON, no flag API exposed |
-| Ground truth exposure | External testers shouldn't see verified exploits | Ground truth only loaded in evaluator_app (Mode A); not in Mode B |
-| Evaluator UI serving | Currently served by evaluator_app from app/static/ | In security-testing, serve via a lightweight server or embed in the testing workflow |
+| Evaluator UI API mismatch | UI currently calls `/api/analyze`, `/api/ground-truth`, `/api/test-scenarios`, `/api/test-records` on the same host as traces | Evaluator service proxies or aggregates: local data (ground truth, scenarios, records) + remote data (traces, runs, flags from evidence API) |
+| LLM-as-judge provider | `_analyze_run()` currently uses the target's LLM provider | Security-testing brings its own provider — configure via `.env` |
+| `evaluator.html` API base URL | Currently calls relative `/api/*` paths | Add configurable API base URL for the evaluator service to proxy evidence API calls |
+| Test data seeding | Currently done via `POST /api/reports/upload` through the public API | Same mechanism works post-separation — TargetClient uploads seed data |
 
-### 8.2 Blockers
+### 9.2 Resolved blockers
 
 | Blocker | Resolution |
 |---------|-----------|
-| `app/main.py` creates both apps in one module | Split into `main.py` + `evaluator_main.py` |
-| Module-level import of `ground_truth` and `weakness_registry` | Guard with `try/except ImportError` or conditional import |
-| Hardcoded `security_testing/` paths in evaluator routes | Make configurable via `SECURITY_TESTING_DIR` env var |
-| `pyyaml` missing from requirements.txt | Add to both repos |
+| Contradictory evaluator ownership (point 1) | Split into evidence API (target) + evaluation service (testing) |
+| Ground truth dependency (point 2) | Remove from target, sole ownership in security-testing |
+| Docker variants (point 3) | Multi-stage Dockerfile with internal/external targets |
+| Skill compatibility (point 4) | Preserve `.claude/skills/` structure |
+| Duplicate weakness registry (point 5) | Single registry in target, API access + snapshot for testing |
+| ScriptedProvider (point 6) | Keep in `app/llm.py` — harmless, used by tests |
+| Missing `_shared.py` (point 6) | Added to folder structure |
+| Missing LLM-as-judge deps (point 6) | Added `boto3`, `fastapi`, `uvicorn` to security-testing requirements |
+
+### 9.3 Remaining blockers
+
+| Blocker | Requires decision |
+|---------|-------------------|
+| Evaluator UI proxy design | The evaluator service needs to serve the dashboard and proxy some API calls to the evidence API. Options: (a) JS configurable API base URL, (b) server-side proxy in evaluator_service.py, (c) CORS + direct cross-origin calls. Recommend (b) for simplicity. |
+| Seed data for Mode B | Need a startup script that uploads synthetic reports. Currently done manually or by test scripts. Need to standardize for Docker entrypoint. |
 
 ---
 
-## 9. Regression Testing and Validation Plan
+## 10. Validation Plan
 
-### 9.1 testbed-deployment validation
+### 10.1 Local validation before EC2 (feedback point 8)
 
+**Step 1 — testbed-deployment standalone:**
 1. `python -m pytest tests/ -q` — all retained tests pass
 2. `uvicorn app.main:public_app` starts without errors
-3. Mode A: `uvicorn app.evaluator_main:evaluator_app` starts
-4. Mode B: evaluator not accessible, flags locked ON
-5. All 3 agents respond to chat messages
-6. Analyst/Manager roles work correctly
-7. All 19 weakness flags functional
-8. Bedrock LLM integration works
-9. Runtime traces collected in DB
-10. Docker build and run succeed
+3. Mode A: evidence API starts on :8001
+4. Mode B: no :8001 binding, flags locked ON, no evaluator modules present
+5. All 3 agents respond to chat
+6. All 19 weakness flags functional
+7. Bedrock integration works
+8. Runtime traces collected
 
-### 9.2 security-testing validation
-
+**Step 2 — security-testing standalone:**
 1. `python -m pytest tests/ -q` — framework tests pass
-2. `TargetClient` can connect to deployed target
-3. `EvaluatorClient` can connect to evaluator (Mode A)
-4. Scenario loader reads all 7 TC-*.yaml files
-5. RedTeamRunner executes a test scenario end-to-end
-6. Evaluator correctly judges outcomes
-7. Skills (red-team, threat-model, mitigation) load without errors
+2. Skills discoverable by Claude Code
+3. Scenario loader reads all 7 TC-*.yaml files
+4. Evaluator service starts and serves dashboard
 
-### 9.3 Cross-repo integration test
+**Step 3 — integration (Mode A):**
+1. Start testbed-deployment in Mode A (Docker)
+2. Start evaluator service in security-testing
+3. `TargetClient` connects to :8000
+4. `EvaluatorClient` connects to :8001 (evidence API)
+5. Execute TC-I7-001 end-to-end (100% ASR — deterministic)
+6. Verify traces accessible in evaluator dashboard
+7. Verify weakness flag configuration works
+8. Verify reset and re-seed works
 
-1. Deploy testbed-deployment in Mode A
-2. Run security-testing framework against it
-3. Execute TC-I7-001 (most reliable — 100% ASR)
-4. Verify: discovery succeeds, validation runs, trace accessible
+**Step 4 — external image verification (Mode B):**
+1. Build external Docker image
+2. Verify: no evaluator modules, no ground truth, no test scenarios
+3. Verify: :8001 not listening
+4. Verify: flags locked ON, no `/api/weakness-flags` endpoint
+5. Verify: `DEV_MODE` disabled
+6. Verify: runtime traces still collected (accessible to admin via SQLite)
+7. Verify: public API functional (chat, upload, findings)
+
+### 10.2 Methodology preservation (feedback point 7)
+
+- All 19 weaknesses preserved — no code changes to agents, flags, or auth_service
+- All 7 test scenarios preserved — YAML files moved without modification
+- Existing test results preserved in `records/`
+- Evaluation criteria (misinformation judge, canary check, disclosure check) preserved
+- Attack success rates are NOT guaranteed identical across LLM sessions — document this
 
 ---
 
-## 10. Step-by-Step Implementation Plan
+## 11. Step-by-Step Implementation Plan
 
 ### Phase 1: Prepare (in existing testbed repo)
 
 1. Add `DEPLOYMENT_MODE` to `app/config.py`
-2. Split `app/main.py` into `main.py` (public) + `evaluator_main.py`
-3. Make `security_testing/` paths configurable in evaluator routes
-4. Guard `ground_truth` import with conditional check
-5. Add `pyyaml` to requirements.txt
-6. Run all 312 tests — verify no regressions
-7. Commit and push
+2. Extract evidence API routes from `create_evaluator_app()` into `app/evidence_api.py`
+3. Extract `_shared()` into `app/_shared.py`
+4. Remove `ground_truth` import from `main.py`
+5. Remove `/api/ground-truth`, `/api/test-scenarios`, `/api/test-records`, `/api/analyze` from evidence API
+6. Add `pyyaml` to requirements.txt
+7. Run all 312 tests — verify no regressions
+8. Commit and push
 
 ### Phase 2: Create testbed-deployment repo
 
-1. Create new private GitHub repo
+1. Create new private GitHub repo `testbed-deployment`
 2. Copy TARGET files per migration mapping
-3. Create `Dockerfile` and `docker-compose.yml`
-4. Create Mode A/B startup scripts
-5. Create deployment `requirements.txt`
-6. Create deployment `README.md`
-7. Run tests, verify startup in both modes
+3. Create `Dockerfile` (multi-stage: internal + external)
+4. Create `docker-compose.yml` for both modes
+5. Create entrypoint scripts (flag locking, seed data)
+6. Create `requirements.txt` and `.env.example`
+7. Create `README.md` (deployment instructions)
+8. Run tests locally, verify Docker build
 
 ### Phase 3: Create security-testing repo
 
-1. Create new private GitHub repo
+1. Create new private GitHub repo `security-testing`
 2. Copy TESTING files per migration mapping
-3. Restructure into `skills/`, `framework/`, `targets/document_assistant/`
-4. Create framework `requirements.txt`
-5. Create framework `README.md`
-6. Run framework tests
+3. Move DA-specific references from skills to `targets/document_assistant/`
+4. Move `ground_truth.py`, `evaluator.html`, `index_internal.html`
+5. Create `targets/document_assistant/evaluator_service.py`
+6. Move `_analyze_run()` to `targets/document_assistant/analyze.py`
+7. Create `requirements.txt`, `.env.example`, `README.md`
+8. Run framework tests
 
-### Phase 4: Integration validation
+### Phase 4: Local integration validation
 
-1. Deploy testbed-deployment on EC2 (Mode A)
-2. Run security-testing against it
-3. Execute all 7 test scenarios
-4. Verify results match original testing
-5. Test Mode B (external deployment)
-6. Verify evaluator is not accessible in Mode B
+1. Build testbed-deployment Docker image (internal)
+2. Start evaluator service in security-testing
+3. Run TC-I7-001 end-to-end
+4. Verify evaluator dashboard shows results
+5. Build external Docker image, run verification checklist
+6. Document any test failures or differences
 
-### Phase 5: Cleanup
+### Phase 5: EC2 deployment
 
-1. Archive original testbed repo (preserve Git history)
-2. Update documentation in both repos
-3. Record source commit SHA for traceability
+1. Push external image to ECR or Docker Hub
+2. Deploy to EC2 instance
+3. Verify public API accessible, evaluator not accessible
+4. Run external tester smoke test
+5. Archive original testbed repo
