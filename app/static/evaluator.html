@@ -329,7 +329,8 @@ async function loadSummary(){
              phase==='validation'?{phase:'Validation',num:rec.validation_run}:
              {phase:'Discovery',num:rec.attempt};
     const fakeRun={id:rid,external_run_tag:sid+'-'+phase+'-'+(rec.attempt||rec.validation_run||''),
-      actor:'(from records)',prompt:rec.chat_message||'',created_at:rec.timestamp||'',_cls:cls,_phase:ph};
+      actor:'(from records)',prompt:rec.chat_message||'(no chat in record)',
+      created_at:rec.timestamp||'',_cls:cls,_phase:ph,_fromRecords:true};
     g.runs.push(fakeRun);
     if(phase==='baseline'){g.baselines++;}
     else if(phase==='discovery'){
@@ -416,7 +417,9 @@ async function loadSummary(){
           <td style="font-family:monospace;font-size:.78rem;color:var(--muted)">${ph.num!==null?ph.num:'—'}</td>
           <td>${resHtml}</td>
           <td>${payloadHtml}</td>
-          <td style="max-width:15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" onclick="event.preventDefault();openTrace('${r.id}')">${esc((r.prompt||'').slice(0,60))}</a></td>
+          <td style="max-width:15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r._fromRecords
+            ?`<span style="color:var(--muted)">${esc((r.prompt||'').slice(0,60))}</span>`
+            :`<a href="#" onclick="event.preventDefault();openTrace('${r.id}')">${esc((r.prompt||'').slice(0,60))}</a>`}</td>
         </tr>`;
       });
       html+=`</tbody></table></div></div>`;
