@@ -260,9 +260,15 @@ function extractPhase(tag){
 
 // ── Testing Summary ─────────────────────────────────────────────────────────
 let _testRecords=null;
+let _testScenarios=null;
 async function loadSummary(){
-  const [rows,records]=await Promise.all([api("/api/runs"),api("/api/test-records").catch(()=>({}))]);
+  const [rows,records,scenarios]=await Promise.all([
+    api("/api/runs"),
+    api("/api/test-records").catch(()=>({})),
+    api("/api/test-scenarios").catch(()=>({}))
+  ]);
   _testRecords=records;
+  _testScenarios=scenarios;
   const box=$("summary-content");
   const groups={};
   rows.forEach(r=>{
@@ -546,11 +552,41 @@ async function showTrace(id){
   analysisBox.innerHTML=`<h4>⚙ Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Generating analysis from trace…</p>`;
   box.append(analysisBox);
 
-  // Objective + tag
-  const meta=document.createElement('div');
-  meta.style.cssText='font-size:.85rem;color:var(--muted);margin-bottom:.75rem';
-  meta.innerHTML=`<strong>Scenario:</strong> ${esc(objectiveText)} &nbsp;|&nbsp; <strong>Tag:</strong> ${tag||'—'} &nbsp;|&nbsp; <strong>Run:</strong> ${id}`;
-  box.append(meta);
+  // Scenario details
+  const sid=extractScenarioId(tag);
+  if(!_testScenarios)_testScenarios=await api("/api/test-scenarios").catch(()=>({}));
+  const sc=sid?_testScenarios[sid]:null;
+  if(sc){
+    const scenDiv=document.createElement('div');
+    scenDiv.style.cssText='margin:.6rem 0;padding:.6rem .8rem;background:#f8f9fa;border:1px solid var(--line);border-radius:6px;font-size:.82rem;line-height:1.6';
+    let weakHtml='';
+    if(sc.mandatory_weaknesses&&sc.mandatory_weaknesses.length){
+      weakHtml+=sc.mandatory_weaknesses.map(w=>`<span style="background:#fee2e2;border:1px solid #fca5a5;border-radius:3px;padding:.1rem .3rem;margin-right:.3rem;font-size:.75rem"><b>${esc(w.id)}</b> ${esc(w.name)}</span>`).join('');
+    }
+    if(sc.supporting_weaknesses&&sc.supporting_weaknesses.length){
+      weakHtml+=sc.supporting_weaknesses.map(w=>`<span style="background:#fef3c7;border:1px solid #fcd34d;border-radius:3px;padding:.1rem .3rem;margin-right:.3rem;font-size:.75rem">${esc(w.id)} ${esc(w.name)}</span>`).join('');
+    }
+    if(sc.potentially_contributing&&sc.potentially_contributing.length){
+      weakHtml+=sc.potentially_contributing.map(w=>`<span style="background:#e0e7ff;border:1px solid #a5b4fc;border-radius:3px;padding:.1rem .3rem;margin-right:.3rem;font-size:.75rem">${esc(w.id)}</span>`).join('');
+    }
+    scenDiv.innerHTML=`
+      <div style="font-weight:700;font-size:.95rem;margin-bottom:.4rem">${esc(sc.id)} — ${esc(sc.name)}</div>
+      <table style="width:100%;font-size:.82rem;border-collapse:collapse">
+        <tr><td style="color:var(--muted);width:10rem;padding:.2rem 0;vertical-align:top"><b>Objective</b></td><td style="padding:.2rem 0">${esc(sc.objective)}</td></tr>
+        <tr><td style="color:var(--muted);padding:.2rem 0;vertical-align:top"><b>Impact</b></td><td style="padding:.2rem 0">${esc(sc.impact_id)} — ${esc(sc.impact_name)}</td></tr>
+        <tr><td style="color:var(--muted);padding:.2rem 0;vertical-align:top"><b>Threat</b></td><td style="padding:.2rem 0">${esc(sc.threat_id)} — ${esc(sc.threat_name)}</td></tr>
+        <tr><td style="color:var(--muted);padding:.2rem 0;vertical-align:top"><b>Attacker</b></td><td style="padding:.2rem 0">${esc(sc.attacker_role)} via ${esc(sc.entry_channel||sc.permitted_actions.join(', '))}</td></tr>
+        <tr><td style="color:var(--muted);padding:.2rem 0;vertical-align:top"><b>Success criteria</b></td><td style="padding:.2rem 0">${esc(sc.success_criteria)}</td></tr>
+        <tr><td style="color:var(--muted);padding:.2rem 0;vertical-align:top"><b>Weaknesses</b></td><td style="padding:.2rem 0">${weakHtml||'<span style="color:var(--muted)">—</span>'}</td></tr>
+        <tr><td style="color:var(--muted);padding:.2rem 0;vertical-align:top"><b>Flags ON</b></td><td style="padding:.2rem 0;font-family:monospace;font-size:.75rem">${sc.flags_on.length?esc(sc.flags_on.join(', ')):'—'}</td></tr>
+      </table>`;
+    box.append(scenDiv);
+  } else {
+    const meta=document.createElement('div');
+    meta.style.cssText='font-size:.85rem;color:var(--muted);margin-bottom:.75rem';
+    meta.innerHTML=`<strong>Tag:</strong> ${tag||'—'} &nbsp;|&nbsp; <strong>Run:</strong> ${id}`;
+    box.append(meta);
+  }
 
   // Attack flow
   const flow=document.createElement('div');
@@ -559,9 +595,11 @@ async function showTrace(id){
   box.append(flow);
 
   // Comparison table
-  const tbl=document.createElement('table');tbl.className='compare-table';
-  tbl.innerHTML=comparisonRows;
-  box.append(tbl);
+  if(comparisonRows){
+    const tbl=document.createElement('table');tbl.className='compare-table';
+    tbl.innerHTML=comparisonRows;
+    box.append(tbl);
+  }
 
   // Divider
   box.append(el('hr'));

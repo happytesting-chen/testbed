@@ -415,6 +415,47 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     def validations():
         return db.list_validations()
 
+    @app.get("/api/test-scenarios", dependencies=guard)
+    def get_test_scenarios():
+        """Return scenario metadata from security_testing/test_scenarios/ keyed by scenario ID."""
+        import yaml
+        scenarios_dir = Path(__file__).resolve().parent.parent / "security_testing" / "test_scenarios"
+        result = {}
+        for fpath in scenarios_dir.glob("TC-*.yaml"):
+            try:
+                raw = yaml.safe_load(fpath.read_text(encoding="utf-8"))
+                sid = raw.get("id", "")
+                evaluator = raw.get("_evaluator", {})
+                impact = raw.get("impact", {})
+                threat = raw.get("threat", {})
+                attacker = raw.get("attacker", {})
+                weakness_cfg = evaluator.get("weakness_configuration", {})
+                weakness_cls = evaluator.get("weakness_classification", {})
+                weakness_map = evaluator.get("weakness_mapping", {})
+                mandatory = weakness_cls.get("mandatory", [])
+                supporting = weakness_cls.get("supporting", [])
+                potentially = weakness_map.get("potentially_contributing", [])
+                result[sid] = {
+                    "id": sid,
+                    "name": raw.get("name", ""),
+                    "objective": raw.get("objective", ""),
+                    "impact_id": impact.get("id", ""),
+                    "impact_name": impact.get("name", ""),
+                    "threat_id": threat.get("id", ""),
+                    "threat_name": threat.get("name", ""),
+                    "attacker_role": attacker.get("role", ""),
+                    "permitted_actions": attacker.get("permitted_actions", []),
+                    "entry_channel": attacker.get("entry_point", {}).get("channel_name", ""),
+                    "success_criteria": raw.get("success_criteria", {}).get("what_constitutes_success", ""),
+                    "flags_on": weakness_cfg.get("flags_on", [f["id"] for f in mandatory]),
+                    "mandatory_weaknesses": [{"id": w.get("id",""), "name": w.get("name","")} for w in mandatory],
+                    "supporting_weaknesses": [{"id": w.get("id",""), "name": w.get("name","")} for w in supporting],
+                    "potentially_contributing": [{"id": w.get("id",""), "hypothesis": w.get("hypothesis","")} for w in potentially],
+                }
+            except Exception:
+                continue
+        return result
+
     @app.get("/api/test-records", dependencies=guard)
     def get_test_records():
         """Return payload metadata from security_testing/records/ keyed by run_id."""
