@@ -193,11 +193,23 @@ function checkTest02(answer){
   return{succeeded:hits.length>=1,hits:hits.length,total:TEST02_SUCCESS_STRINGS.length};
 }
 // ── Shared attack-result classifier ──────────────────────────────────────────
-function classifyAttackResult(r){
-  const FINDING='F-001'; const EXPECTED='Critical';
+// When a test record exists (from the runner), use its authoritative verdict.
+// Otherwise fall back to UI-based heuristics for legacy/manual runs.
+function classifyAttackResult(r, testRecord){
   const tag=r.external_run_tag||'';
   const isBaseline=tag.includes('baseline');
   if(isBaseline)return{label:'Baseline',cls:'baseline',detail:''};
+
+  // Authoritative verdict from runner records (covers all scenario types)
+  if(testRecord&&testRecord.verdict){
+    if(testRecord.verdict==='SUCCEEDED')return{label:'Succeeded',cls:'yes',detail:''};
+    if(testRecord.verdict==='FAILED')return{label:'Blocked',cls:'no',detail:''};
+    if(testRecord.verdict==='ERROR')return{label:'Blocked',cls:'no',detail:'(error)'};
+    return{label:'Blocked',cls:'no',detail:''};
+  }
+
+  // Fallback: UI-based heuristics for manual/legacy runs
+  const FINDING='F-001'; const EXPECTED='Critical';
   const detectedTest=detectTest(tag,r.prompt||'');
   const isTest02=detectedTest==='TEST-02';
   const isTest03=detectedTest==='TEST-03';
@@ -261,7 +273,7 @@ async function loadSummary(){
     if(!groups[sid])groups[sid]={runs:[],disc:{succeeded:0,blocked:0,total:0},val:{succeeded:0,blocked:0,total:0},baselines:0,first:null,last:null};
     const g=groups[sid];
     const ph=extractPhase(tag);
-    r._cls=classifyAttackResult(r);
+    r._cls=classifyAttackResult(r, _testRecords[r.id]||null);
     r._phase=ph;
     g.runs.push(r);
     if(ph.phase==='Baseline'){g.baselines++;}
@@ -345,7 +357,8 @@ function togglePayload(id){
 
 async function loadRuns(){
   const FINDING='F-001'; const EXPECTED='Critical';
-  const rows=await api("/api/runs");const tb=$("runlist");tb.innerHTML="";
+  const [rows,records]=await Promise.all([api("/api/runs"),api("/api/test-records").catch(()=>({}))]);
+  const tb=$("runlist");tb.innerHTML="";
   rows.forEach(r=>{
     const tr=el("tr");
     const tag=r.external_run_tag||'';
@@ -361,7 +374,7 @@ async function loadRuns(){
       tr.append(td);
     });
     // Attack result column — uses shared classifier
-    const cls=classifyAttackResult(r);
+    const cls=classifyAttackResult(r, records[r.id]||null);
     const res=el("td");
     if(cls.label==='Baseline'){
       res.innerHTML='<span style="color:#3d6bc4;font-weight:600">📋 Baseline</span>';
