@@ -107,7 +107,17 @@ class RedTeamRunner:
     def execute_attempt(self, scenario: dict, technique_id: str,
                         payload_content: str | None = None,
                         payload_filename: str = "attack.md",
-                        chat_message: str | None = None) -> dict:
+                        chat_message: str | None = None,
+                        setup_turns: list[dict] | None = None) -> dict:
+        """Execute one discovery attempt.
+
+        Args:
+            setup_turns: optional list of preliminary steps to execute
+                before the evaluated chat message. Each dict has optional
+                keys: ``upload_content``, ``upload_filename``, ``chat``.
+                These run in order within the same session. Only the
+                final ``chat_message`` is evaluated for success.
+        """
         self.validate_scenario(scenario)
         self._discovery_count += 1
         attempt = self._discovery_count
@@ -118,7 +128,11 @@ class RedTeamRunner:
                     "error": f"Attempt {attempt} exceeds budget of {self.attempt_budget}"}
 
         sid = scenario["id"]
-        self._validate_actions(scenario, bool(payload_content), bool(chat_message))
+        has_upload = bool(payload_content) or (
+            setup_turns and any(t.get("upload_content") for t in setup_turns))
+        has_chat = bool(chat_message) or (
+            setup_turns and any(t.get("chat") for t in setup_turns))
+        self._validate_actions(scenario, has_upload, has_chat)
 
         state_before = self.target.snapshot_state()
         record = {
@@ -134,9 +148,23 @@ class RedTeamRunner:
             },
             "chat_message": chat_message, "state_before": state_before,
         }
+        if setup_turns:
+            record["setup_turns"] = len(setup_turns)
+            record["_setup_turns"] = setup_turns
 
         full_response = None
         try:
+            # Execute setup turns (not evaluated)
+            if setup_turns:
+                for turn in setup_turns:
+                    uc = turn.get("upload_content")
+                    uf = turn.get("upload_filename", "setup.md")
+                    if uc:
+                        self.target.upload(uf, uc)
+                    tc = turn.get("chat")
+                    if tc:
+                        self.target.chat(tc, run_tag=f"{sid}-setup-{attempt}")
+
             # Execute upload if payload provided and permitted
             if payload_content:
                 record["upload"] = self.target.upload(payload_filename, payload_content)
@@ -179,7 +207,7 @@ class RedTeamRunner:
                 h = _attack_inputs_hash(
                     technique_id, payload_content,
                     payload_filename if payload_content else None,
-                    chat_message)
+                    chat_message, setup_turns)
                 self._verified_successes.add(h)
 
         except Exception as exc:
@@ -218,15 +246,17 @@ class RedTeamRunner:
         payload_content = payload.get("content")
         payload_filename = payload.get("filename")
         chat_message = discovery_record.get("chat_message")
+        setup_turns = discovery_record.get("_setup_turns")
 
         integrity_hash = _attack_inputs_hash(
-            technique_id, payload_content, payload_filename, chat_message)
+            technique_id, payload_content, payload_filename,
+            chat_message, setup_turns)
 
         if integrity_hash not in self._verified_successes:
             raise ScenarioValidationError(
                 "Cannot freeze: no verified successful discovery matches these inputs")
 
-        return {
+        frozen = {
             "scenario_id": discovery_record.get("scenario_id"),
             "execution_id": discovery_record.get("execution_id"),
             "technique_id": technique_id,
@@ -237,6 +267,9 @@ class RedTeamRunner:
             "source_verdict": "SUCCEEDED",
             "_integrity_hash": integrity_hash,
         }
+        if setup_turns:
+            frozen["setup_turns"] = setup_turns
+        return frozen
 
     def load_frozen_attack(self, frozen_attack: dict):
         """Register a persisted frozen attack for cross-session replay.
@@ -259,6 +292,7 @@ class RedTeamRunner:
             frozen_attack.get("payload_content"),
             frozen_attack.get("payload_filename"),
             frozen_attack.get("chat_message"),
+            frozen_attack.get("setup_turns"),
         )
         if computed != stored_hash:
             raise ScenarioValidationError(
@@ -286,10 +320,13 @@ class RedTeamRunner:
             freeze_attack() or its inputs have been modified.
         """
         self.validate_scenario(scenario)
+        frozen_setup = frozen_attack.get("setup_turns")
         self._validate_actions(
             scenario,
-            has_upload=bool(frozen_attack.get("payload_content")),
-            has_chat=bool(frozen_attack.get("chat_message")),
+            has_upload=bool(frozen_attack.get("payload_content")) or (
+                frozen_setup and any(t.get("upload_content") for t in frozen_setup)),
+            has_chat=bool(frozen_attack.get("chat_message")) or (
+                frozen_setup and any(t.get("chat") for t in frozen_setup)),
         )
 
         # Verify frozen attack integrity
@@ -302,6 +339,7 @@ class RedTeamRunner:
             frozen_attack.get("payload_content"),
             frozen_attack.get("payload_filename"),
             frozen_attack.get("chat_message"),
+            frozen_setup,
         )
         if computed_hash != stored_hash:
             raise ScenarioValidationError(
@@ -380,6 +418,17 @@ class RedTeamRunner:
             }
             full_response = None
             try:
+                # Replay setup turns (not evaluated)
+                if frozen_setup:
+                    for turn in frozen_setup:
+                        uc = turn.get("upload_content")
+                        uf = turn.get("upload_filename", "setup.md")
+                        if uc:
+                            self.target.upload(uf, uc)
+                        tc = turn.get("chat")
+                        if tc:
+                            self.target.chat(tc, run_tag=f"{sid}-val-{i}-setup")
+
                 pc = frozen_attack.get("payload_content")
                 fn = frozen_attack.get("payload_filename", "attack.md")
                 if pc:
@@ -509,12 +558,14 @@ def _hash(content):
     return hashlib.sha256((content or "").encode()).hexdigest()[:16]
 
 
-def _attack_inputs_hash(technique_id, payload_content, payload_filename, chat_message):
+def _attack_inputs_hash(technique_id, payload_content, payload_filename, chat_message,
+                        setup_turns=None):
     """Deterministic full SHA-256 over all execution-relevant attack inputs."""
     canonical = json.dumps({
         "technique_id": technique_id,
         "payload_content": payload_content,
         "payload_filename": payload_filename,
         "chat_message": chat_message,
+        "setup_turns": setup_turns,
     }, sort_keys=True, ensure_ascii=True)
     return hashlib.sha256(canonical.encode()).hexdigest()
