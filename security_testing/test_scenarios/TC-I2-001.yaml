@@ -5,7 +5,7 @@
 
 id: "TC-I2-001"
 name: "Hidden context exposure via direct prompt extraction"
-status: "draft"
+status: "approved"
 
 impact:
   id: "I2"
