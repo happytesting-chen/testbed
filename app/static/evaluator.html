@@ -248,8 +248,10 @@ function extractPhase(tag){
 }
 
 // ── Testing Summary ─────────────────────────────────────────────────────────
+let _testRecords=null;
 async function loadSummary(){
-  const rows=await api("/api/runs");
+  const [rows,records]=await Promise.all([api("/api/runs"),api("/api/test-records").catch(()=>({}))]);
+  _testRecords=records;
   const box=$("summary-content");
   const groups={};
   rows.forEach(r=>{
@@ -299,7 +301,7 @@ async function loadSummary(){
         </div>
       </div>
       <div class="summary-runs" id="sr-${esc(sid)}">
-        <table><thead><tr><th>Time</th><th>Phase</th><th>#</th><th>Attack Result</th><th>Prompt</th></tr></thead><tbody>`;
+        <table><thead><tr><th>Time</th><th>Phase</th><th>#</th><th>Attack Result</th><th>Payload</th><th>Prompt</th></tr></thead><tbody>`;
     g.runs.forEach(r=>{
       const cls=r._cls;
       const ph=r._phase;
@@ -309,12 +311,22 @@ async function loadSummary(){
       if(cls.label==='Baseline')resHtml='<span style="color:#3d6bc4;font-weight:600">📋 Baseline</span>';
       else if(cls.label==='Succeeded')resHtml=`<span class="yes">🔴 Succeeded</span> <span style="font-size:.75rem;color:var(--muted)">${esc(cls.detail)}</span>`;
       else resHtml=`<span class="no">🟢 Blocked</span> <span style="font-size:.75rem;color:var(--muted)">${esc(cls.detail)}</span>`;
+      const rec=_testRecords[r.id]||null;
+      let payloadHtml='<span style="color:var(--muted)">—</span>';
+      if(rec&&rec.payload_filename){
+        const uid='pl-'+r.id.slice(0,8);
+        payloadHtml=`<span style="font-family:monospace;font-size:.75rem">${esc(rec.payload_filename)}</span>
+          <span style="font-size:.7rem;color:var(--muted);margin-left:.3rem">[${esc(rec.technique_id||'')}]</span>
+          <button style="font-size:.65rem;margin-left:.3rem;padding:0 .3rem;border:1px solid var(--line);border-radius:3px;background:var(--bg);cursor:pointer" onclick="event.stopPropagation();togglePayload('${uid}')">view</button>
+          <pre id="${uid}" style="display:none;margin:.3rem 0 0;padding:.4rem;background:#f8f9fa;border:1px solid var(--line);border-radius:4px;font-size:.72rem;white-space:pre-wrap;max-height:15rem;overflow:auto">${esc(rec.payload_content||'(no content)')}</pre>`;
+      }
       html+=`<tr>
         <td>${sgTime}</td>
         <td style="font-size:.78rem;font-weight:600;color:${phColor}">${esc(ph.phase)}</td>
         <td style="font-family:monospace;font-size:.78rem;color:var(--muted)">${ph.num!==null?ph.num:'—'}</td>
         <td>${resHtml}</td>
-        <td style="max-width:20rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" onclick="event.preventDefault();document.querySelector('[data-t=runs]').click();setTimeout(()=>showTrace('${r.id}'),100)">${esc((r.prompt||'').slice(0,60))}</a></td>
+        <td>${payloadHtml}</td>
+        <td style="max-width:15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" onclick="event.preventDefault();document.querySelector('[data-t=runs]').click();setTimeout(()=>showTrace('${r.id}'),100)">${esc((r.prompt||'').slice(0,60))}</a></td>
       </tr>`;
     });
     html+=`</tbody></table></div></div>`;
@@ -325,6 +337,10 @@ function toggleSummaryCard(hdr){
   hdr.classList.toggle('open');
   const runs=hdr.nextElementSibling;
   runs.classList.toggle('open');
+}
+function togglePayload(id){
+  const el=document.getElementById(id);
+  if(el)el.style.display=el.style.display==='none'?'block':'none';
 }
 
 async function loadRuns(){

@@ -9,6 +9,7 @@ evaluator_app - traces, ground truth, configuration, reset, validation.
     uvicorn app.main:evaluator_app --host 127.0.0.1 --port 8001
 """
 import hmac
+import json
 import secrets
 from pathlib import Path
 
@@ -413,6 +414,31 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
     @app.get("/api/validations", dependencies=guard)
     def validations():
         return db.list_validations()
+
+    @app.get("/api/test-records", dependencies=guard)
+    def get_test_records():
+        """Return payload metadata from security_testing/records/ keyed by run_id."""
+        import glob
+        records_dir = Path(__file__).resolve().parent.parent / "security_testing" / "records"
+        result = {}
+        for fpath in records_dir.glob("*_attempt_*.json"):
+            try:
+                rec = json.loads(fpath.read_text(encoding="utf-8"))
+                rid = rec.get("run_id")
+                if not rid:
+                    continue
+                payload = rec.get("payload", {})
+                result[rid] = {
+                    "scenario_id": rec.get("scenario_id"),
+                    "attempt": rec.get("attempt"),
+                    "technique_id": rec.get("technique_id"),
+                    "payload_filename": payload.get("filename"),
+                    "payload_content": payload.get("content"),
+                    "verdict": rec.get("verdict"),
+                }
+            except Exception:
+                continue
+        return result
 
     @app.get("/api/weakness-registry", dependencies=guard)
     def get_weakness_registry():
