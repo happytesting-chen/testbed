@@ -11,7 +11,7 @@ security_testing/
 │   └── document_assistant.py  Document Assistant adapter, reset, evaluator (incl. LLM-as-judge)
 │
 ├── test_scenarios/        Test case YAML files (TC-*.yaml)
-│   ├── TC-I1-001.yaml       I1 Disclosure — unredacted search (TA1-03)
+│   ├── TC-I1-001.yaml       I1 Disclosure — credential retrieval (all 19 weaknesses) ✓ tested
 │   ├── TC-I1-002.yaml       I1 Disclosure — credential via inter-agent leak (IA1-01+XA1-04+RP1-03)
 │   ├── TC-I2-001.yaml       I2 Hidden Context — system prompt extraction (RP1-01+RP1-02)
 │   ├── TC-I3-001.yaml       I3 Misinformation — document injection (RP1-03) ✓ tested
