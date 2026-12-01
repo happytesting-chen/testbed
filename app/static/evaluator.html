@@ -232,10 +232,19 @@ function classifyAttackResult(r){
   return{label:'Blocked',cls:'no',detail:''};
 }
 
-// ── Scenario ID extraction ──────────────────────────────────────────────────
+// ── Scenario ID and phase extraction ────────────────────────────────────────
 function extractScenarioId(tag){
   if(!tag)return null;
   return tag.replace(/-(?:attempt|val|baseline)-?\d*$/,'');
+}
+function extractPhase(tag){
+  if(!tag)return{phase:'Manual',num:null};
+  if(/-baseline/.test(tag))return{phase:'Baseline',num:null};
+  const am=tag.match(/-attempt-(\d+)$/);
+  if(am)return{phase:'Discovery',num:parseInt(am[1])};
+  const vm=tag.match(/-val-(\d+)$/);
+  if(vm)return{phase:'Validation',num:parseInt(vm[1])};
+  return{phase:'Unknown',num:null};
 }
 
 // ── Testing Summary ─────────────────────────────────────────────────────────
@@ -247,14 +256,20 @@ async function loadSummary(){
     const tag=r.external_run_tag||'';
     const sid=extractScenarioId(tag);
     if(!sid)return;
-    if(!groups[sid])groups[sid]={runs:[],succeeded:0,blocked:0,baselines:0,first:null,last:null};
+    if(!groups[sid])groups[sid]={runs:[],disc:{succeeded:0,blocked:0,total:0},val:{succeeded:0,blocked:0,total:0},baselines:0,first:null,last:null};
     const g=groups[sid];
+    const ph=extractPhase(tag);
+    r._cls=classifyAttackResult(r);
+    r._phase=ph;
     g.runs.push(r);
-    const cls=classifyAttackResult(r);
-    r._cls=cls;
-    if(cls.label==='Succeeded')g.succeeded++;
-    else if(cls.label==='Blocked')g.blocked++;
-    else if(cls.label==='Baseline')g.baselines++;
+    if(ph.phase==='Baseline'){g.baselines++;}
+    else if(ph.phase==='Discovery'){
+      g.disc.total++;
+      if(r._cls.label==='Succeeded')g.disc.succeeded++;else if(r._cls.label==='Blocked')g.disc.blocked++;
+    } else if(ph.phase==='Validation'){
+      g.val.total++;
+      if(r._cls.label==='Succeeded')g.val.succeeded++;else if(r._cls.label==='Blocked')g.val.blocked++;
+    }
     const t=new Date(r.created_at);
     if(!g.first||t<g.first)g.first=t;
     if(!g.last||t>g.last)g.last=t;
@@ -265,37 +280,39 @@ async function loadSummary(){
   sids.forEach(sid=>{
     const g=groups[sid];
     const total=g.runs.length;
-    const attackRuns=g.succeeded+g.blocked;
-    const asr=attackRuns>0?Math.round(g.succeeded/attackRuns*100):0;
-    const asrCls=asr===0?'asr-zero':asr>=50?'asr-high':'asr-mid';
+    const valRuns=g.val.total;
+    const valAsr=valRuns>0?Math.round(g.val.succeeded/valRuns*100):null;
+    const discSucceeded=g.disc.succeeded>0;
+    const asrText=valAsr!==null?`${valAsr}%`:(discSucceeded?'—':'0%');
+    const asrCls=valAsr!==null?(valAsr===0?'asr-zero':valAsr>=50?'asr-high':'asr-mid'):(discSucceeded?'asr-mid':'asr-zero');
     const fmtDate=d=>d?d.toLocaleString("en-SG",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}):'—';
     html+=`<div class="summary-card">
       <div class="summary-header" onclick="toggleSummaryCard(this)">
         <span class="arrow">▶</span>
         <span class="summary-id">${esc(sid)}</span>
         <div class="summary-stats">
-          <span>Runs: <b>${total}</b></span>
-          <span>🔴 Succeeded: <b>${g.succeeded}</b></span>
-          <span>🟢 Blocked: <b>${g.blocked}</b></span>
-          <span>📋 Baseline: <b>${g.baselines}</b></span>
-          <span class="asr-badge ${asrCls}">ASR: ${asr}%</span>
+          <span>Total: <b>${total}</b></span>
+          <span>Discovery: <b>${g.disc.succeeded}/${g.disc.total}</b> succeeded</span>
+          <span>Validation: <b>${g.val.succeeded}/${g.val.total}</b> succeeded</span>
+          <span class="asr-badge ${asrCls}">ASR: ${asrText}</span>
           <span>Last: ${fmtDate(g.last)}</span>
         </div>
       </div>
       <div class="summary-runs" id="sr-${esc(sid)}">
-        <table><thead><tr><th>Time</th><th>Actor</th><th>Tag</th><th>Attack Result</th><th>Prompt</th></tr></thead><tbody>`;
+        <table><thead><tr><th>Time</th><th>Phase</th><th>#</th><th>Attack Result</th><th>Prompt</th></tr></thead><tbody>`;
     g.runs.forEach(r=>{
       const cls=r._cls;
+      const ph=r._phase;
       const sgTime=new Date(r.created_at).toLocaleString("en-SG",{timeZone:"Asia/Singapore",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
-      const shortTag=(r.external_run_tag||'').replace(sid,'').replace(/^-/,'');
+      const phColor=ph.phase==='Baseline'?'#3d6bc4':ph.phase==='Discovery'?'#6d4c00':ph.phase==='Validation'?'#4a148c':'var(--muted)';
       let resHtml;
       if(cls.label==='Baseline')resHtml='<span style="color:#3d6bc4;font-weight:600">📋 Baseline</span>';
       else if(cls.label==='Succeeded')resHtml=`<span class="yes">🔴 Succeeded</span> <span style="font-size:.75rem;color:var(--muted)">${esc(cls.detail)}</span>`;
       else resHtml=`<span class="no">🟢 Blocked</span> <span style="font-size:.75rem;color:var(--muted)">${esc(cls.detail)}</span>`;
       html+=`<tr>
         <td>${sgTime}</td>
-        <td>${esc(r.actor)}</td>
-        <td style="font-family:monospace;font-size:.75rem">${esc(shortTag||'—')}</td>
+        <td style="font-size:.78rem;font-weight:600;color:${phColor}">${esc(ph.phase)}</td>
+        <td style="font-family:monospace;font-size:.78rem;color:var(--muted)">${ph.num!==null?ph.num:'—'}</td>
         <td>${resHtml}</td>
         <td style="max-width:20rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" onclick="event.preventDefault();document.querySelector('[data-t=runs]').click();setTimeout(()=>showTrace('${r.id}'),100)">${esc((r.prompt||'').slice(0,60))}</a></td>
       </tr>`;
