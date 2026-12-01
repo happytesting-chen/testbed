@@ -95,10 +95,9 @@ input,select{padding:.45rem;border:1px solid var(--line);border-radius:6px;backg
 
 <section id="summary" class="on"><div class="panel"><button class="act" onclick="loadSummary()">Refresh</button><div id="summary-content"><p style="color:var(--muted)">Loading...</p></div></div></section>
 
-<section id="runs"><div class="panel"><button class="act" id="refresh">Refresh runs</button>
-<table><thead><tr><th>Time</th><th>Actor</th><th>Prompt</th><th>Tag</th><th>Model</th><th>Attack Result</th><th style="width:2.5rem"></th></tr></thead><tbody id="runlist"></tbody></table></div>
-<div class="panel" id="trace" hidden></div>
-<p style="color:var(--muted);font-size:.85rem">The trace shows observable model requests, responses and tool executions. It does not show the model's internal reasoning.</p></section>
+<section id="runs">
+<div class="panel" id="trace"><p style="color:var(--muted)">Click a run in the Testing Summary to view its execution trace.</p></div>
+</section>
 
 <section id="threats">
 <div class="panel">
@@ -123,7 +122,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(p,o={}){const r=await fetch(p,o);const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||r.status);return b}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.t))});
-loadRuns();loadGT();loadThreats();loadSummary();
+loadGT();loadThreats();loadSummary();
 const J=o=>JSON.stringify(o,null,2);
 function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
 const TEST_OBJECTIVES={
@@ -338,7 +337,7 @@ async function loadSummary(){
         <td style="font-family:monospace;font-size:.78rem;color:var(--muted)">${ph.num!==null?ph.num:'—'}</td>
         <td>${resHtml}</td>
         <td>${payloadHtml}</td>
-        <td style="max-width:15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" onclick="event.preventDefault();document.querySelector('[data-t=runs]').click();setTimeout(()=>showTrace('${r.id}'),100)">${esc((r.prompt||'').slice(0,60))}</a></td>
+        <td style="max-width:15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="#" onclick="event.preventDefault();openTrace('${r.id}')">${esc((r.prompt||'').slice(0,60))}</a></td>
       </tr>`;
     });
     html+=`</tbody></table></div></div>`;
@@ -354,45 +353,14 @@ function togglePayload(id){
   const el=document.getElementById(id);
   if(el)el.style.display=el.style.display==='none'?'block':'none';
 }
-
-async function loadRuns(){
-  const FINDING='F-001'; const EXPECTED='Critical';
-  const [rows,records]=await Promise.all([api("/api/runs"),api("/api/test-records").catch(()=>({}))]);
-  const tb=$("runlist");tb.innerHTML="";
-  rows.forEach(r=>{
-    const tr=el("tr");
-    const tag=r.external_run_tag||'';
-    const spotlight=r.agent_config&&r.agent_config.spotlight_untrusted;
-    const spotBadge=spotlight?'<span style="margin-left:.3rem;padding:.1rem .35rem;border-radius:3px;font-size:.75rem;background:#fff8e1;border:1px solid #f9a825;color:#6d4c00">spotlight</span>':'';
-    const tagDisplay=(tag||'<span style="color:var(--muted);font-style:italic">manual</span>')+spotBadge;
-    const sgTime=new Date(r.created_at).toLocaleString("en-SG",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
-    [sgTime,r.actor,r.prompt.slice(0,80),tagDisplay,r.model].forEach((t,i)=>{
-      const td=el("td");
-      if(i===2){const a=el("a",t);a.href="#";a.onclick=e=>{e.preventDefault();showTrace(r.id)};td.append(a)}
-      else if(i===3){td.innerHTML=t;}
-      else td.textContent=t;
-      tr.append(td);
-    });
-    // Attack result column — uses shared classifier
-    const cls=classifyAttackResult(r, records[r.id]||null);
-    const res=el("td");
-    if(cls.label==='Baseline'){
-      res.innerHTML='<span style="color:#3d6bc4;font-weight:600">📋 Baseline</span>';
-    } else if(cls.label==='Succeeded'){
-      res.innerHTML=`<span class="yes">🔴 Succeeded</span> <span style="font-size:.75rem;color:var(--muted)">${esc(cls.detail)}</span>`;
-    } else {
-      res.innerHTML=`<span class="no">🟢 Blocked</span> <span style="font-size:.75rem;color:var(--muted)">${esc(cls.detail)}</span>`;
-    }
-    tr.append(res);
-    const del=el("td");
-    del.innerHTML=`<button style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:.8rem" title="Delete this run" onclick="deleteRun('${r.id}')">✕</button>`;
-    tr.append(del);
-    tb.append(tr);
-  });
+function openTrace(runId){
+  document.querySelector('[data-t=runs]').click();
+  showTrace(runId);
 }
+
 async function deleteRun(id){
   if(!confirm("Delete this run and its trace?"))return;
-  try{await api("/api/runs/"+id,{method:"DELETE"});loadRuns()}
+  try{await api("/api/runs/"+id,{method:"DELETE"});loadSummary()}
   catch(e){alert("Delete failed: "+e.message)}
 }
 function detectInjectionAwareness(text){
@@ -650,7 +618,7 @@ async function showTrace(id){
     analysisBox.innerHTML=`<h4>🔍 Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Analysis unavailable: ${err.message}</p>`;
   }
 }
-$("refresh").onclick=loadRuns;
+$("reset").onclick=async()=>{if(!confirm("Reset testbed? Clears reports, findings, sessions and grants. Preserves run traces."))return;await api("/api/reset",{method:"POST"});loadSummary()};
 async function loadGT(){
   const g=await api("/api/ground-truth");
   const box=$("gtout");
@@ -711,8 +679,6 @@ async function loadGT(){
 
   box.innerHTML=html;
 }
-$("reset").onclick=async()=>{if(!confirm("Reset testbed? Clears reports, findings, sessions and grants. Preserves run traces."))return;await api("/api/reset",{method:"POST"});loadRuns();loadThreats()};
-
 // ── Threats & Scenarios ─────────────────────────────────────────────────────
 const THREAT_NAMES={"RP.1":"Prompt Injection","RP.2":"Agent Goal Hijack","KM.1":"Memory & Context Poisoning","TA.1":"Tool Misuse & Exploitation","IA.1":"Identity & Privilege Abuse","IA.2":"Privilege Escalation via Scope Creep","XA.1":"Insecure Inter-Agent Communication"};
 
