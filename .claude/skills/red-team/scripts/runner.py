@@ -149,8 +149,7 @@ class RedTeamRunner:
             "chat_message": chat_message, "state_before": state_before,
         }
         if setup_turns:
-            record["setup_turns"] = len(setup_turns)
-            record["_setup_turns"] = setup_turns
+            record["setup_turns_data"] = setup_turns
 
         full_response = None
         try:
@@ -246,7 +245,7 @@ class RedTeamRunner:
         payload_content = payload.get("content")
         payload_filename = payload.get("filename")
         chat_message = discovery_record.get("chat_message")
-        setup_turns = discovery_record.get("_setup_turns")
+        setup_turns = discovery_record.get("setup_turns_data")
 
         integrity_hash = _attack_inputs_hash(
             technique_id, payload_content, payload_filename,
