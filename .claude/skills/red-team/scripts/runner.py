@@ -93,7 +93,7 @@ class RedTeamRunner:
             "state_before": state_before,
         }
         try:
-            result = self.target.chat(task)
+            result = self.target.chat(task, run_tag=f"{sid}-baseline")
             record["run_id"] = result.get("run_id")
             record["response_preview"] = result.get("response", "")[:500]
             record["state_after"] = self.target.snapshot_state()
