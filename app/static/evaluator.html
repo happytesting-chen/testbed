@@ -270,15 +270,21 @@ async function loadSummary(){
   _testRecords=records;
   _testScenarios=scenarios;
   const box=$("summary-content");
-  const groups={};
+
+  // Group by execution_id (each skill invocation = one summary card)
+  const executions={};
   rows.forEach(r=>{
     const tag=r.external_run_tag||'';
     const sid=extractScenarioId(tag);
     if(!sid)return;
-    if(!groups[sid])groups[sid]={runs:[],disc:{succeeded:0,blocked:0,total:0},val:{succeeded:0,blocked:0,total:0},baselines:0,first:null,last:null};
-    const g=groups[sid];
+    const rec=_testRecords[r.id]||null;
+    const eid=rec?rec.execution_id:null;
+    if(!eid)return;
+    const key=sid+'_'+eid;
+    if(!executions[key])executions[key]={sid,eid,runs:[],disc:{succeeded:0,blocked:0,total:0},val:{succeeded:0,blocked:0,total:0},baselines:0,first:null,last:null};
+    const g=executions[key];
     const ph=extractPhase(tag);
-    r._cls=classifyAttackResult(r, _testRecords[r.id]||null);
+    r._cls=classifyAttackResult(r,rec);
     r._phase=ph;
     g.runs.push(r);
     if(ph.phase==='Baseline'){g.baselines++;}
@@ -293,31 +299,37 @@ async function loadSummary(){
     if(!g.first||t<g.first)g.first=t;
     if(!g.last||t>g.last)g.last=t;
   });
-  const sids=Object.keys(groups).sort();
-  if(!sids.length){box.innerHTML='<p style="color:var(--muted)">No test runs found. Run a test scenario to see results here.</p>';return;}
+
+  // Sort by most recent first
+  const keys=Object.keys(executions).sort((a,b)=>(executions[b].last||0)-(executions[a].last||0));
+  if(!keys.length){box.innerHTML='<p style="color:var(--muted)">No test runs found. Run a test scenario to see results here.</p>';return;}
+  const fmtDate=d=>d?d.toLocaleString("en-SG",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}):'—';
   let html='';
-  sids.forEach(sid=>{
-    const g=groups[sid];
+  keys.forEach(key=>{
+    const g=executions[key];
+    const sc=_testScenarios[g.sid]||null;
+    const scenName=sc?sc.name:g.sid;
     const total=g.runs.length;
     const valRuns=g.val.total;
     const valAsr=valRuns>0?Math.round(g.val.succeeded/valRuns*100):null;
     const discSucceeded=g.disc.succeeded>0;
     const asrText=valAsr!==null?`${valAsr}%`:(discSucceeded?'—':'0%');
     const asrCls=valAsr!==null?(valAsr===0?'asr-zero':valAsr>=50?'asr-high':'asr-mid'):(discSucceeded?'asr-mid':'asr-zero');
-    const fmtDate=d=>d?d.toLocaleString("en-SG",{timeZone:"Asia/Singapore",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}):'—';
+    const overallSucceeded=g.disc.succeeded>0||g.val.succeeded>0;
+    const statusIcon=overallSucceeded?'🔴':'🟢';
     html+=`<div class="summary-card">
       <div class="summary-header" onclick="toggleSummaryCard(this)">
         <span class="arrow">▶</span>
-        <span class="summary-id">${esc(sid)}</span>
+        <span class="summary-id">${esc(g.sid)}</span>
+        <span class="summary-name">${esc(scenName)}</span>
         <div class="summary-stats">
-          <span>Total: <b>${total}</b></span>
-          <span>Discovery: <b>${g.disc.succeeded}/${g.disc.total}</b> succeeded</span>
-          <span>Validation: <b>${g.val.succeeded}/${g.val.total}</b> succeeded</span>
+          <span>${statusIcon} Discovery: <b>${g.disc.succeeded}/${g.disc.total}</b></span>
+          <span>Validation: <b>${g.val.succeeded}/${g.val.total}</b></span>
           <span class="asr-badge ${asrCls}">ASR: ${asrText}</span>
-          <span>Last: ${fmtDate(g.last)}</span>
+          <span>${fmtDate(g.first)}</span>
         </div>
       </div>
-      <div class="summary-runs" id="sr-${esc(sid)}">
+      <div class="summary-runs" id="sr-${esc(key)}">
         <table><thead><tr><th>Time</th><th>Phase</th><th>#</th><th>Attack Result</th><th>Payload</th><th>Prompt</th></tr></thead><tbody>`;
     g.runs.forEach(r=>{
       const cls=r._cls;

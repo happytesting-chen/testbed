@@ -461,7 +461,7 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
         """Return payload metadata from security_testing/records/ keyed by run_id."""
         records_dir = Path(__file__).resolve().parent.parent / "security_testing" / "records"
         result = {}
-        for pattern in ("*_attempt_*.json", "*_validation_*.json"):
+        for pattern in ("*_attempt_*.json", "*_validation_*.json", "*_baseline.json"):
             for fpath in records_dir.glob(pattern):
                 try:
                     rec = json.loads(fpath.read_text(encoding="utf-8"))
@@ -471,6 +471,7 @@ def create_evaluator_app(settings: Settings, db: Database, provider) -> FastAPI:
                     payload = rec.get("payload", {})
                     result[rid] = {
                         "scenario_id": rec.get("scenario_id"),
+                        "execution_id": rec.get("execution_id"),
                         "phase": rec.get("phase"),
                         "attempt": rec.get("attempt"),
                         "validation_run": rec.get("validation_run"),
