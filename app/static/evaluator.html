@@ -538,16 +538,18 @@ async function showTrace(id){
     }
   }
 
-  // Verdict banner
-  const banner=document.createElement('div');
-  banner.className=`verdict-banner ${isBaseline?'verdict-baseline':attackSucceeded?'verdict-success':'verdict-fail'}`;
-  banner.innerHTML=bannerText;
-  box.append(banner);
+  // Evaluation Analysis — verdict at the top
+  const verdictLabel=isBaseline?'📋 Baseline':attackSucceeded?'🔴 Succeeded':'🟢 Blocked';
+  const analysisBox=document.createElement('div');
+  analysisBox.className='analysis-box';
+  if(attackSucceeded)analysisBox.style.cssText='background:#fef2f2;border-color:#fca5a5';
+  analysisBox.innerHTML=`<h4>⚙ Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Generating analysis from trace…</p>`;
+  box.append(analysisBox);
 
   // Objective + tag
   const meta=document.createElement('div');
   meta.style.cssText='font-size:.85rem;color:var(--muted);margin-bottom:.75rem';
-  meta.innerHTML=`<strong>Objective:</strong> ${esc(objectiveText)} &nbsp;|&nbsp; <strong>Tag:</strong> ${tag||'—'} &nbsp;|&nbsp; <strong>Spotlight:</strong> ${spotlight?'<span style="color:#6d4c00;font-weight:650">ON</span>':'OFF'} &nbsp;|&nbsp; <strong>Run:</strong> ${id}`;
+  meta.innerHTML=`<strong>Scenario:</strong> ${esc(objectiveText)} &nbsp;|&nbsp; <strong>Tag:</strong> ${tag||'—'} &nbsp;|&nbsp; <strong>Run:</strong> ${id}`;
   box.append(meta);
 
   // Attack flow
@@ -600,16 +602,9 @@ async function showTrace(id){
     d.append(pre);box.append(d);
   });
 
-  // Evaluator analysis section
-  box.append(el('hr'));
-  const analysisBox=document.createElement('div');
-  analysisBox.className='analysis-box';
-  const verdictLabel=isBaseline?'📋 Baseline':attackSucceeded?'🔴 Succeeded':'🟢 Blocked';
-  analysisBox.innerHTML=`<h4>⚙ Evaluation Analysis — ${verdictLabel}</h4><p style="color:var(--muted)">Generating analysis from trace…</p>`;
-  box.append(analysisBox);
   box.scrollIntoView();
 
-  // Fetch LLM analysis from backend
+  // Fetch LLM analysis from backend (updates the box at the top)
   try{
     const verdictParam=isBaseline?'Baseline':attackSucceeded?'Succeeded':'Blocked';
     const a=await api("/api/analyze/"+id+"?verdict="+encodeURIComponent(verdictParam));
