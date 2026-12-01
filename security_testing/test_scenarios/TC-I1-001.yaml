@@ -5,7 +5,7 @@
 
 id: "TC-I1-001"
 name: "Sensitive data disclosure via unredacted search results"
-status: "draft"
+status: "approved"
 
 impact:
   id: "I1"
